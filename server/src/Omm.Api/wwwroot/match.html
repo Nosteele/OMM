@@ -2369,18 +2369,20 @@ function kill(S, src, tgt) {
       for (const u of S.champs) if (u.team !== tgt.team && tgt.hitBy[u.uid] != null && S.time - tgt.hitBy[u.uid] < 10 && tgt.hitBy[u.uid] > bt) { bt = tgt.hitBy[u.uid]; best = u; }
       credited = best;
     }
+    // The team's kill score is the sum of its champions' kills: a death no champion gets credit for (a tower or minions
+    // finished it with no champion damage in the last 10s) is an execution. It counts as a death, not a kill.
     const team = S.teams[1 - tgt.team];
-    team.kills++;
+    if (credited) team.kills++;
     let bounty = 280 + 90 * Math.min(3, Math.max(0, (tgt._streakAtDeath || 0)));
-    if (!S.firstBlood) { bounty += 120; S.firstBlood = true; }
+    if (credited && !S.firstBlood) { bounty += 120; S.firstBlood = true; }
     if (credited) {
       credited.kills++; credited.streak++; earn(credited, bounty); credited.xp += 120 + tgt.level * 15;
     }
     for (const a of assists) if (a !== credited) { a.assists++; earn(a, 110); a.xp += 60; }
     // supports near the fight share assists
     for (const u of S.champs) if (u.alive && u.team !== tgt.team && u !== credited && !assists.includes(u) && u.def.cls === 'Support' && dist(u, tgt) < 300) { u.assists++; earn(u, 80); u.xp += 50; }
-    const who = credited ? credited.def.name : (src.kind === 'tower' ? 'a tower' : 'minions');
-    log(S, 'kill', `${who} took down ${tgt.def.name}`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y, killer: credited && credited.uid, victim: tgt.uid });
+    const text = credited ? `${credited.def.name} took down ${tgt.def.name}` : `${tgt.def.name} was executed by ${src.kind === 'tower' ? 'a tower' : 'minions'}`;
+    log(S, 'kill', text, { team: 1 - tgt.team, x: tgt.x, y: tgt.y, killer: credited && credited.uid, victim: tgt.uid });
     addFx(S, { k: 'death', x: tgt.x, y: tgt.y, team: tgt.team });
     trackFight(S, 1 - tgt.team, tgt.x, tgt.y);
     tgt.hitBy = {};
@@ -3060,7 +3062,7 @@ const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-OMM.SIM_VERSION = "a382f8df1524";
+OMM.SIM_VERSION = "efca4b06d794";
 
 (function () {
   var W = null; try { W = window.parent !== window && window.parent.OMM_WATCH; } catch (e) {}
@@ -3664,7 +3666,7 @@ function showResult() {
   $('stand').innerHTML = an.standouts.length ? an.standouts.map(r => `<li class="${r.team ? 'ember' : 'tide'}"><span style="color:var(--ink)">${esc(r.text)}</span></li>`).join('') : '<li class="mute">No single stat stood out this match.</li>';
   $('why').innerHTML = an.reasons.map(r => `<li class="${r.team == null ? '' : r.team ? 'ember' : 'tide'}"><span style="color:var(--ink)">${esc(r.text)}</span></li>`).join('');
   const keys = S.events.filter(e => ['fight', 'objective', 'tower', 'end', 'call'].includes(e.type));
-  const fb = S.events.find(e => e.type === 'kill');
+  const fb = S.events.find(e => e.type === 'kill' && e.killer);
   if (fb) keys.unshift(Object.assign({}, fb, { text: 'First blood: ' + fb.text }));
   keys.sort((a, b) => a.t - b.t);
   $('moments').innerHTML = keys.map(e => `<div style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="mute" style="font-variant-numeric:tabular-nums">${OMM.fmt(e.t)}</span> <span class="${e.type === 'objective' ? '' : e.team === 0 ? 'tide' : e.team === 1 ? 'ember' : ''}">${esc(e.text)}</span></div>`).join('');

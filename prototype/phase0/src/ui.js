@@ -561,7 +561,7 @@ function showResult() {
   $('stand').innerHTML = an.standouts.length ? an.standouts.map(r => `<li class="${r.team ? 'ember' : 'tide'}"><span style="color:var(--ink)">${esc(r.text)}</span></li>`).join('') : '<li class="mute">No single stat stood out this match.</li>';
   $('why').innerHTML = an.reasons.map(r => `<li class="${r.team == null ? '' : r.team ? 'ember' : 'tide'}"><span style="color:var(--ink)">${esc(r.text)}</span></li>`).join('');
   const keys = S.events.filter(e => ['fight', 'objective', 'tower', 'end', 'call'].includes(e.type));
-  const fb = S.events.find(e => e.type === 'kill');
+  const fb = S.events.find(e => e.type === 'kill' && e.killer);
   if (fb) keys.unshift(Object.assign({}, fb, { text: 'First blood: ' + fb.text }));
   keys.sort((a, b) => a.t - b.t);
   $('moments').innerHTML = keys.map(e => `<div style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="mute" style="font-variant-numeric:tabular-nums">${OMM.fmt(e.t)}</span> <span class="${e.type === 'objective' ? '' : e.team === 0 ? 'tide' : e.team === 1 ? 'ember' : ''}">${esc(e.text)}</span></div>`).join('');
