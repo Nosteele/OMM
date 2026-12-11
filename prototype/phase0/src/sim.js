@@ -285,7 +285,7 @@ function createMatch(opts) {
   for (let t = 0; t < 2; t++) {
     const tm = opts.teams[t];
     const champs = tm.picks.map(id => CHAMP[id]);
-    const assign = bestAssignment(champs, tm.roster);
+    const assign = tm.lineup ? tm.lineup.map(id => tm.picks.indexOf(id)) : bestAssignment(champs, tm.roster);
     tm.roster.forEach((pl, i) => {
       const def = champs[assign[i]];
       const onRole = def.roles.includes(pl.role), mastered = pl.mastery.includes(def.id);

@@ -127,18 +127,27 @@ function renderTactics() {
   seg('aggr', AGGR, tactic.aggr, k => { tactic.aggr = k; renderTactics(); }, AGGR, 'aggrHelp');
   seg('focus', FOCUS, tactic.focus, k => { tactic.focus = k; renderTactics(); }, FOCUS, 'focusHelp');
 }
+let lineup = null, swapSel = null;
+function renderLineups() {
+  $('lineups').innerHTML = [0, 1].map(t => `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : 'Tide'}${t ? '' : ' <span class="small mute" style="font-family:Inter;font-weight:400">tap two players to swap champions</span>'}</h3>` + rosters[t].map((p, i) => {
+    const c = CHAMP[lineup[t][i]];
+    const body = `<span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${esc(p.name)}</span>
+        ${p.mastery.includes(c.id) ? `<span class="star small" style="color:var(--gold)">★ mastery ${p.mast[c.id]}</span>` : ''}${c.roles.includes(p.role) ? '' : '<span class="warn">off-role</span>'}</div><span class="ovr">${p.rating}</span>`;
+    return t ? `<div class="pl">${body}</div>` : `<button class="pl swap ${swapSel === i ? 'picked' : ''}" data-i="${i}" aria-pressed="${swapSel === i}">${body}</button>`;
+  }).join('') + '</div>').join('');
+}
+$('lineups').addEventListener('click', e => {
+  const b = e.target.closest('.swap'); if (!b) return;
+  const i = +b.dataset.i;
+  if (swapSel == null) swapSel = i;
+  else { if (swapSel !== i) { const l = lineup[0]; [l[swapSel], l[i]] = [l[i], l[swapSel]]; } swapSel = null; }
+  renderLineups();
+});
 function startTactics() {
   const a = ['safe', 'balanced', 'aggressive'], f = ['objectives', 'teamfight', 'split'];
   oppTactic = { aggr: a[Math.floor(rng() * 3)], focus: f[Math.floor(rng() * 3)] };
-  $('lineups').innerHTML = [0, 1].map(t => {
-    const champs = draft.picks[t].map(id => CHAMP[id]);
-    const as = OMM.bestAssignment(champs, rosters[t]);
-    return `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : 'Tide'}</h3>` + rosters[t].map((p, i) => {
-      const c = champs[as[i]];
-      return `<div class="pl"><span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${esc(p.name)}</span>
-        ${p.mastery.includes(c.id) ? `<span class="star small" style="color:var(--gold)">★ mastery ${p.mast[c.id]}</span>` : ''}${c.roles.includes(p.role) ? '' : '<span class="warn">off-role</span>'}</div><span class="ovr">${p.rating}</span></div>`;
-    }).join('') + '</div>';
-  }).join('');
+  lineup = [0, 1].map(t => { const champs = draft.picks[t].map(id => CHAMP[id]); return OMM.bestAssignment(champs, rosters[t]).map(ci => draft.picks[t][ci]); });
+  swapSel = null; renderLineups();
   $('oppTac').textContent = `${oppClub}'s tactics stay hidden until the report.`;
   renderTactics(); show('s-tactics');
 }
@@ -258,8 +267,8 @@ function draw(g, S, a) {
 
 function newMatchState() {
   return OMM.createMatch({ seed: matchSeed, teams: [
-    { name: 'Tide', roster: rosters[0], picks: draft.picks[0], tactic: { ...tactic } },
-    { name: oppClub, roster: rosters[1], picks: draft.picks[1], tactic: { ...oppTactic } }] });
+    { name: 'Tide', roster: rosters[0], picks: draft.picks[0], lineup: lineup[0].slice(), tactic: { ...tactic } },
+    { name: oppClub, roster: rosters[1], picks: draft.picks[1], lineup: lineup[1].slice(), tactic: { ...oppTactic } }] });
 }
 function startMatch(isReplay) {
   replaying = !!isReplay;

@@ -34,6 +34,8 @@ header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:1
 .club.red{border-top-color:var(--ember)}
 .pl{display:grid;grid-template-columns:70px minmax(0,1fr) 40px;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
 .pl:first-of-type{border-top:0}
+button.pl{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;font-weight:400;padding:8px 6px;min-height:52px}
+button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);border-radius:8px}
 .pl b{font-family:"Chakra Petch";font-size:16px}
 .ovr{font:700 18px "Chakra Petch";text-align:right}
 .mast{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
@@ -158,7 +160,7 @@ th{color:var(--mute);font-weight:500}
 
 <section class="screen" id="s-tactics">
   <h2>Lineups and tactics</h2>
-  <p class="mute">Champions were assigned to the player whose role and mastery fit best. Mastery runs 0 to 100 and scales a champion from 0.85x to 1.10x; off-role champions play 10% weaker.</p>
+  <p class="mute">Champions start with the player whose role and mastery fit best. Tap one of your players, then another, to swap their champions. Mastery runs 0 to 100 and scales a champion from 0.85x to 1.10x; off-role champions play 10% weaker.</p>
   <div class="lineups" id="lineups"></div>
   <div class="tac">
     <h3>Aggression</h3>
@@ -491,7 +493,7 @@ function createMatch(opts) {
   for (let t = 0; t < 2; t++) {
     const tm = opts.teams[t];
     const champs = tm.picks.map(id => CHAMP[id]);
-    const assign = bestAssignment(champs, tm.roster);
+    const assign = tm.lineup ? tm.lineup.map(id => tm.picks.indexOf(id)) : bestAssignment(champs, tm.roster);
     tm.roster.forEach((pl, i) => {
       const def = champs[assign[i]];
       const onRole = def.roles.includes(pl.role), mastered = pl.mastery.includes(def.id);
@@ -1422,18 +1424,27 @@ function renderTactics() {
   seg('aggr', AGGR, tactic.aggr, k => { tactic.aggr = k; renderTactics(); }, AGGR, 'aggrHelp');
   seg('focus', FOCUS, tactic.focus, k => { tactic.focus = k; renderTactics(); }, FOCUS, 'focusHelp');
 }
+let lineup = null, swapSel = null;
+function renderLineups() {
+  $('lineups').innerHTML = [0, 1].map(t => `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : 'Tide'}${t ? '' : ' <span class="small mute" style="font-family:Inter;font-weight:400">tap two players to swap champions</span>'}</h3>` + rosters[t].map((p, i) => {
+    const c = CHAMP[lineup[t][i]];
+    const body = `<span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${esc(p.name)}</span>
+        ${p.mastery.includes(c.id) ? `<span class="star small" style="color:var(--gold)">★ mastery ${p.mast[c.id]}</span>` : ''}${c.roles.includes(p.role) ? '' : '<span class="warn">off-role</span>'}</div><span class="ovr">${p.rating}</span>`;
+    return t ? `<div class="pl">${body}</div>` : `<button class="pl swap ${swapSel === i ? 'picked' : ''}" data-i="${i}" aria-pressed="${swapSel === i}">${body}</button>`;
+  }).join('') + '</div>').join('');
+}
+$('lineups').addEventListener('click', e => {
+  const b = e.target.closest('.swap'); if (!b) return;
+  const i = +b.dataset.i;
+  if (swapSel == null) swapSel = i;
+  else { if (swapSel !== i) { const l = lineup[0]; [l[swapSel], l[i]] = [l[i], l[swapSel]]; } swapSel = null; }
+  renderLineups();
+});
 function startTactics() {
   const a = ['safe', 'balanced', 'aggressive'], f = ['objectives', 'teamfight', 'split'];
   oppTactic = { aggr: a[Math.floor(rng() * 3)], focus: f[Math.floor(rng() * 3)] };
-  $('lineups').innerHTML = [0, 1].map(t => {
-    const champs = draft.picks[t].map(id => CHAMP[id]);
-    const as = OMM.bestAssignment(champs, rosters[t]);
-    return `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : 'Tide'}</h3>` + rosters[t].map((p, i) => {
-      const c = champs[as[i]];
-      return `<div class="pl"><span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${esc(p.name)}</span>
-        ${p.mastery.includes(c.id) ? `<span class="star small" style="color:var(--gold)">★ mastery ${p.mast[c.id]}</span>` : ''}${c.roles.includes(p.role) ? '' : '<span class="warn">off-role</span>'}</div><span class="ovr">${p.rating}</span></div>`;
-    }).join('') + '</div>';
-  }).join('');
+  lineup = [0, 1].map(t => { const champs = draft.picks[t].map(id => CHAMP[id]); return OMM.bestAssignment(champs, rosters[t]).map(ci => draft.picks[t][ci]); });
+  swapSel = null; renderLineups();
   $('oppTac').textContent = `${oppClub}'s tactics stay hidden until the report.`;
   renderTactics(); show('s-tactics');
 }
@@ -1553,8 +1564,8 @@ function draw(g, S, a) {
 
 function newMatchState() {
   return OMM.createMatch({ seed: matchSeed, teams: [
-    { name: 'Tide', roster: rosters[0], picks: draft.picks[0], tactic: { ...tactic } },
-    { name: oppClub, roster: rosters[1], picks: draft.picks[1], tactic: { ...oppTactic } }] });
+    { name: 'Tide', roster: rosters[0], picks: draft.picks[0], lineup: lineup[0].slice(), tactic: { ...tactic } },
+    { name: oppClub, roster: rosters[1], picks: draft.picks[1], lineup: lineup[1].slice(), tactic: { ...oppTactic } }] });
 }
 function startMatch(isReplay) {
   replaying = !!isReplay;

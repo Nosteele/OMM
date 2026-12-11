@@ -34,6 +34,8 @@ header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:1
 .club.red{border-top-color:var(--ember)}
 .pl{display:grid;grid-template-columns:70px minmax(0,1fr) 40px;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
 .pl:first-of-type{border-top:0}
+button.pl{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;font-weight:400;padding:8px 6px;min-height:52px}
+button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);border-radius:8px}
 .pl b{font-family:"Chakra Petch";font-size:16px}
 .ovr{font:700 18px "Chakra Petch";text-align:right}
 .mast{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
@@ -158,7 +160,7 @@ th{color:var(--mute);font-weight:500}
 
 <section class="screen" id="s-tactics">
   <h2>Lineups and tactics</h2>
-  <p class="mute">Champions were assigned to the player whose role and mastery fit best. Mastery runs 0 to 100 and scales a champion from 0.85x to 1.10x; off-role champions play 10% weaker.</p>
+  <p class="mute">Champions start with the player whose role and mastery fit best. Tap one of your players, then another, to swap their champions. Mastery runs 0 to 100 and scales a champion from 0.85x to 1.10x; off-role champions play 10% weaker.</p>
   <div class="lineups" id="lineups"></div>
   <div class="tac">
     <h3>Aggression</h3>
