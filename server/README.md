@@ -5,11 +5,17 @@ tabs: **Team** (your club, starting five, bench, record), **Free agents** (the m
 
 ## Run it
 
-Needs the .NET 8 SDK and either Docker or a local Postgres 16.
+Needs the .NET 8 SDK and Podman Desktop, Docker, or a local Postgres 16.
+
+**Easiest:** double-click `start-omm.bat` (Windows) or `start-omm.command` (Mac) in the repo root. It starts
+Postgres with Podman or Docker, waits for the seed to load, runs the API and opens the browser. Pass `--reset`
+to wipe and reload the database.
+
+By hand:
 
 ```sh
 cd server
-docker compose up -d                 # Postgres on :5432 with schema + 12,000-player seed + market migration
+docker compose up -d                 # or: podman compose up -d; Postgres on :5432 with schema + 12,000-player seed + market migration
 dotnet run --project src/Omm.Api     # http://localhost:5080
 ```
 
