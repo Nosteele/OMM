@@ -127,6 +127,19 @@ test('the sim uses only arithmetic that is exact in every browser', () => {
   assert.doesNotMatch(src, /\*\*/);
 });
 
+test("a team's kills are always the sum of its players' kills", () => {
+  // A death no champion gets credit for (a tower or minions finished it) is an execution: a death, not a team kill.
+  const OMM = require(SIM);
+  for (let i = 1; i <= 120; i++) {
+    const rng = OMM.makeRng(i), used = new Set();
+    const S = OMM.createMatch({ seed: i * 977, teams: [0, 1].map(k => ({ name: 'T' + k, roster: OMM.makeRoster(rng, used),
+      picks: OMM.CHAMPS.slice(k * 7, k * 7 + 5).map(c => c.id), tactic: { aggr: ['safe', 'balanced', 'aggressive'][i % 3], focus: 'teamfight' } })) });
+    OMM.runToEnd(S);
+    for (const t of [0, 1])
+      assert.equal(S.champs.filter(c => c.team === t).reduce((a, c) => a + c.kills, 0), S.teams[t].kills, `seed ${i * 977}, team ${t}`);
+  }
+});
+
 browserTest('a replay checks itself and plays exactly the game the server scored', async browser => {
   for (const r of results) {
     const { tab, frame, check } = await open(browser, `replays/${r.simVersion}.html`, { input: r.input });
@@ -137,6 +150,10 @@ browserTest('a replay checks itself and plays exactly the game the server scored
     const text = await banner(frame);
     assert.ok(text.includes(`${r.winner ? 'Static Owls' : 'Harbor Lynx'} won in ${minsecs(r.durationS)}`) || text.includes(`won in ${minsecs(r.durationS - 1)}`), text);
     assert.ok(text.includes(`Kills ${r.homeKills} to ${r.awayKills}, towers ${r.homeTowers} to ${r.awayTowers}`), text);
+    // The players' K/D/A on the result screen add up to the same kills as the league table.
+    const kda = await frame.locator('#stats tr').evaluateAll(rows => rows.slice(1).map(tr => [tr.cells[0].className, +tr.cells[2].textContent.split('/')[0]]));
+    const sum = cls => kda.filter(([c]) => c === cls).reduce((a, [, k]) => a + k, 0);
+    assert.deepEqual([sum('tide'), sum('ember')], [r.homeKills, r.awayKills]);
     await tab.close();
   }
 });

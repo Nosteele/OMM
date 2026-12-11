@@ -644,18 +644,20 @@ function kill(S, src, tgt) {
       for (const u of S.champs) if (u.team !== tgt.team && tgt.hitBy[u.uid] != null && S.time - tgt.hitBy[u.uid] < 10 && tgt.hitBy[u.uid] > bt) { bt = tgt.hitBy[u.uid]; best = u; }
       credited = best;
     }
+    // The team's kill score is the sum of its champions' kills: a death no champion gets credit for (a tower or minions
+    // finished it with no champion damage in the last 10s) is an execution. It counts as a death, not a kill.
     const team = S.teams[1 - tgt.team];
-    team.kills++;
+    if (credited) team.kills++;
     let bounty = 280 + 90 * Math.min(3, Math.max(0, (tgt._streakAtDeath || 0)));
-    if (!S.firstBlood) { bounty += 120; S.firstBlood = true; }
+    if (credited && !S.firstBlood) { bounty += 120; S.firstBlood = true; }
     if (credited) {
       credited.kills++; credited.streak++; earn(credited, bounty); credited.xp += 120 + tgt.level * 15;
     }
     for (const a of assists) if (a !== credited) { a.assists++; earn(a, 110); a.xp += 60; }
     // supports near the fight share assists
     for (const u of S.champs) if (u.alive && u.team !== tgt.team && u !== credited && !assists.includes(u) && u.def.cls === 'Support' && dist(u, tgt) < 300) { u.assists++; earn(u, 80); u.xp += 50; }
-    const who = credited ? credited.def.name : (src.kind === 'tower' ? 'a tower' : 'minions');
-    log(S, 'kill', `${who} took down ${tgt.def.name}`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y, killer: credited && credited.uid, victim: tgt.uid });
+    const text = credited ? `${credited.def.name} took down ${tgt.def.name}` : `${tgt.def.name} was executed by ${src.kind === 'tower' ? 'a tower' : 'minions'}`;
+    log(S, 'kill', text, { team: 1 - tgt.team, x: tgt.x, y: tgt.y, killer: credited && credited.uid, victim: tgt.uid });
     addFx(S, { k: 'death', x: tgt.x, y: tgt.y, team: tgt.team });
     trackFight(S, 1 - tgt.team, tgt.x, tgt.y);
     tgt.hitBy = {};
