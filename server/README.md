@@ -43,6 +43,9 @@ each in a transaction, under an advisory lock. A database from before the table 
 dotnet test    # uses OMM_TEST_DB, default Host=localhost;Database=omm_test;Username=postgres;Password=postgres
 ```
 
+Browser tests for onboarding (creating a club from every tab and layout, and the whole tutorial) run against a running
+API: `cd tests/ui && npm install && npx playwright install chromium webkit && npm test` (`OMM_URL`, `OMM_BROWSERS` to change).
+
 The compose file creates `omm_test` as a copy of the seeded database. Tests sign and release real rows,
 so never point them at a database you care about. They cover: hidden values never leave the API, filters
 and sorting, sign/release round trip, four clubs racing for one player (exactly one wins), roster limit,
