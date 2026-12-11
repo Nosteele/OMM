@@ -67,6 +67,47 @@ const CHAMPS = [
 ];
 const CHAMP = Object.fromEntries(CHAMPS.map(c => [c.id, c]));
 
+// ---------------- Items ----------------
+// Bought only at the fountain (after a recall, a respawn, or at the start). Stats: hp, dmg (attack damage),
+// ap (ability power, added to the ability multiplier), as (attack speed, +fraction), armor, ms (move speed),
+// ls (lifesteal on basic attacks). `from`: components it builds out of; they are consumed and their cost is credited.
+// Icons: src/item-icons.js.
+const ITEMS = [
+  // Components
+  { id: 'shortblade', name: 'Tin Shortblade', tier: 1, cost: 350, s: { dmg: 10 }, desc: 'A plain, honest edge.' },
+  { id: 'acorn', name: 'Ruby Acorn', tier: 1, cost: 400, s: { hp: 140 }, desc: 'Grows a little sturdier every season.' },
+  { id: 'pebble', name: 'Glow Pebble', tier: 1, cost: 400, s: { ap: 0.22 }, desc: 'Hums when a spell is near.' },
+  { id: 'vest', name: 'Quilted Vest', tier: 1, cost: 300, s: { armor: 14 }, desc: 'Layers of stitched sailcloth.' },
+  { id: 'feather', name: 'Wind Feather', tier: 1, cost: 350, s: { as: 0.15 }, desc: 'Never quite stops moving.' },
+  { id: 'sandals', name: 'Worn Sandals', tier: 1, cost: 300, s: { ms: 10 }, desc: 'Comfortable. Mostly.' },
+  // Boots
+  { id: 'galeboots', name: 'Galeweave Boots', tier: 2, cost: 750, from: ['sandals'], s: { ms: 22, as: 0.12 }, desc: 'Stitched from a storm front.' },
+  { id: 'ironshod', name: 'Ironshod Treads', tier: 2, cost: 750, from: ['sandals'], s: { ms: 20, armor: 14 }, desc: 'Heavy, but nothing knocks you over.' },
+  // Core items, one per class
+  { id: 'bastion', name: 'Harbor Bastion', tier: 2, cost: 1250, from: ['acorn', 'vest'], s: { hp: 430, armor: 28 }, desc: 'A seawall you can carry.' },
+  { id: 'cleaver', name: 'Lantern Cleaver', tier: 2, cost: 1300, from: ['shortblade', 'acorn'], s: { dmg: 22, hp: 220, ls: 0.1 }, desc: 'Its lantern burns brighter with every hit.' },
+  { id: 'dirk', name: 'Nightglass Dirk', tier: 2, cost: 1250, from: ['shortblade', 'pebble'], s: { dmg: 24, ap: 0.3, ms: 6 }, desc: 'Black glass that drinks the light.' },
+  { id: 'codex', name: 'Inkstone Codex', tier: 2, cost: 1300, from: ['pebble', 'pebble'], s: { ap: 0.8, hp: 60 }, desc: 'The ink is still wet. It always is.' },
+  { id: 'bow', name: 'Clockspring Bow', tier: 2, cost: 1350, from: ['shortblade', 'feather'], s: { dmg: 22, as: 0.3 }, desc: 'Wind it once, fire all day.' },
+  { id: 'censer', name: 'Hive Censer', tier: 2, cost: 1100, from: ['acorn', 'pebble'], s: { hp: 220, ap: 0.55 }, desc: 'Smoke that calms bees and allies alike.' },
+  // Legendary
+  { id: 'heart', name: 'Colossus Heart', tier: 3, cost: 2000, s: { hp: 800, armor: 22 }, desc: 'Still beating, somewhere deep in the stone.' },
+  { id: 'orb', name: 'Starfall Orb', tier: 3, cost: 2000, s: { ap: 1.2, hp: 150 }, desc: 'A pocket of night sky, falling slowly.' },
+  { id: 'tempest', name: 'Tempest String', tier: 3, cost: 2100, s: { dmg: 38, as: 0.3, ls: 0.08 }, desc: 'Every shot cracks like thunder.' },
+  { id: 'ember', name: 'Ember Edge', tier: 3, cost: 2000, s: { dmg: 46, ms: 10, ls: 0.06 }, desc: 'Forged in the Ember base, never cooled.' },
+];
+const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+// Build order per class: components, core item, boots, then legendaries.
+const BUILDS = {
+  Tank:     ['acorn', 'vest', 'bastion', 'sandals', 'ironshod', 'heart', 'orb'],
+  Fighter:  ['shortblade', 'acorn', 'cleaver', 'sandals', 'ironshod', 'ember', 'heart'],
+  Assassin: ['shortblade', 'pebble', 'dirk', 'sandals', 'galeboots', 'ember', 'orb'],
+  Mage:     ['pebble', 'pebble', 'codex', 'sandals', 'ironshod', 'orb', 'heart'],
+  Marksman: ['shortblade', 'feather', 'bow', 'sandals', 'galeboots', 'tempest', 'ember'],
+  Support:  ['acorn', 'pebble', 'censer', 'sandals', 'ironshod', 'orb', 'heart'],
+};
+const ITEM_SLOTS = 6;
+
 // ---------------- Map ----------------
 const MAP = 1000;
 const BASE = [{ x: 95, y: 905 }, { x: 905, y: 95 }];
@@ -319,6 +360,7 @@ function planLineup(picks, roster, intent) {
 const DT = 0.1;
 const TACTIC_THR = { safe: 1.08, balanced: 1.0, aggressive: 0.93 };
 const TACTIC_DMG = { safe: 0.97, balanced: 1, aggressive: 1.06 };
+const PASSIVE_GOLD = 2, SUPPORT_GOLD = 2.2, LANE_PHASE = 75;
 const RETREAT_THR = { safe: 0.32, balanced: 0.27, aggressive: 0.24 };
 const XP_FOR = L => 40 * (L - 1) * L;
 
@@ -359,11 +401,11 @@ function createMatch(opts) {
       const lane = pl.role === 'Top' ? 'top' : pl.role === 'Mid' ? 'mid' : pl.role === 'Jungle' ? null : 'bot';
       const u = { uid: S.uid++, kind: 'champ', team: t, def, player: pl, role: pl.role, lane, onRole, mastered, mult,
         x: BASE[t].x, y: BASE[t].y, px: BASE[t].x, py: BASE[t].y, r: 11,
-        level: 1, xp: 0, gold: 500, hp: 1, maxHp: 1, shield: 0, atkCd: 0, abCd: 3 + rng() * 3, stunT: 0, rootT: 0, rapidT: 0, tauntT: 0, tauntBy: null,
+        level: 1, xp: 0, gold: START_GOLD, purse: START_GOLD, items: [], ist: {}, buildIdx: 0, recallT: 0, recalls: 0, csGold: 0, hp: 1, maxHp: 1, shield: 0, atkCd: 0, abCd: 3 + rng() * 3, stunT: 0, rootT: 0, rapidT: 0, tauntT: 0, tauntBy: null,
         alive: true, respawnAt: 0, kills: 0, deaths: 0, assists: 0, dmgDealt: 0, dmgTaken: 0, healed: 0, cs: 0, streak: 0,
         retreating: false, hitBy: {}, noise: (rng() - 0.5) * 0.2 * (1.2 - st.CON / 100), splitter: false, lastAbility: -99,
         st, mastery: mv, form, mec: 0.8 + st.MEC / 250, lanGold: 0, tfDmg: 0, mecDmg: 0 };
-      refreshStats(S, u); u.hp = u.maxHp;
+      shop(S, u); refreshStats(S, u); u.hp = u.maxHp;
       S.units.push(u);
     });
   }
@@ -385,11 +427,68 @@ function refreshStats(S, u) {
   const b = CLASSES[u.def.cls], L = u.level, sc = u.def.scale || 1, early = u.def.early || 1;
   const ratio = u.maxHp > 1 ? u.hp / u.maxHp : 1;
   const ward = (1 + 0.07 * S.teams[u.team].wardenStacks) * TACTIC_DMG[S.teams[u.team].tactic.aggr];
-  u.maxHp = (b.hp + b.hpG * (L - 1) + u.gold * 0.13) * u.mult;
-  u.dmg = (b.dmg * early + b.dmgG * (L - 1) + u.gold * 0.011 * sc) * u.mult * ward * u.mec;
-  u.range = b.range; u.as = b.as; u.ms = b.ms; u.armor = b.armor + (L - 1) * 2;
-  u.abPower = (1 + 0.09 * (L - 1) + u.gold * 0.00028 * sc) * u.mult * ward * u.mec;
+  const I = u.ist;
+  u.maxHp = (b.hp + b.hpG * (L - 1) + (I.hp || 0)) * u.mult;
+  u.dmg = (b.dmg * early + b.dmgG * (L - 1) + (I.dmg || 0) * sc) * u.mult * ward * u.mec;
+  u.range = b.range; u.as = b.as * (1 + (I.as || 0)); u.ms = b.ms + (I.ms || 0); u.armor = b.armor + (L - 1) * 2 + (I.armor || 0);
+  u.abPower = (1 + 0.09 * (L - 1) + (I.ap || 0) * sc) * u.mult * ward * u.mec;
+  u.ls = I.ls || 0;
   u.hp = ratio * u.maxHp;
+}
+
+// ---------- Economy: gold, shopping, recalls ----------
+const START_GOLD = 450, RECALL_T = 4;
+// Gold for earning: `gold` is everything earned (gold lead, points), `purse` is what is left to spend.
+function earn(u, g) { u.gold += g; u.purse += g; }
+// The next purchase in this champion's build and what it costs now (owned components are credited).
+function nextBuy(u) {
+  const b = BUILDS[u.def.cls];
+  while (u.buildIdx < b.length) {
+    const it = ITEM[b[u.buildIdx]];
+    const have = (it.from || []).filter((c, i, a) => u.items.filter(x => x === c).length >= a.slice(0, i + 1).filter(x => x === c).length);
+    const cost = it.cost - have.reduce((a, c) => a + ITEM[c].cost, 0);
+    if (u.items.length - have.length + 1 > ITEM_SLOTS) { u.buildIdx++; continue; }
+    return { it, cost, have };
+  }
+  return null;
+}
+function itemStats(u) {
+  const I = {};
+  for (const id of u.items) for (const [k, v] of Object.entries(ITEM[id].s)) I[k] = (I[k] || 0) + v;
+  u.ist = I;
+}
+// At the fountain: buy down the build list while the purse allows.
+function shop(S, u) {
+  let n = null, bought = false;
+  while ((n = nextBuy(u)) && u.purse >= n.cost) {
+    for (const c of n.have) u.items.splice(u.items.indexOf(c), 1);
+    u.items.push(n.it.id); u.purse -= n.cost; u.buildIdx++; bought = true;
+    if (S.time > 0) addFx(S, { k: 'buy', src: u.uid, item: n.it.id, x: u.x, y: u.y, team: u.team });
+    if (n.it.tier === 3 && !u.legendAt) u.legendAt = S.time;
+    if (n.it.tier === 3) log(S, 'item', `${u.def.name} bought ${n.it.name}`, { team: u.team, item: n.it.id, champ: u.uid });
+  }
+  if (bought) { itemStats(u); refreshStats(S, u); }
+}
+function startRecall(S, u) {
+  if (u.recallT > 0) return;
+  u.recallT = RECALL_T;
+  addFx(S, { k: 'recall', src: u.uid, x: u.x, y: u.y, team: u.team });
+}
+// Is it a good moment to go back and spend? Macro decides how early and how cleanly a champion recalls.
+function wantsShop(S, u) {
+  const n = nextBuy(u); if (!n) return false;
+  const T = S.teams[u.team], mac = u.st.MAC;
+  // Low-Macro players sit on gold longer before going back.
+  const hold = n.cost + Math.max(0, 70 - mac) * 14;
+  if (u.purse < hold || u.purse < 300) return false;
+  if (T.mode === 'defend' || T.mode === 'push') return false;
+  if (T.mode === 'objective' && T.target && dist(u, T.target) < 600) return false;
+  if (T.call && T.call.until > S.time && T.call.type !== 'retreat') return false;
+  if (S.champs.some(e => e.alive && e.team !== u.team && dist(e, u) < 420)) return false;
+  if (dist(u, BASE[u.team]) < 300) return false;
+  // Good Macro clears the wave before leaving lane; poor Macro walks away from a full wave.
+  if (mac >= 60 && S.units.filter(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 220).length > 1) return false;
+  return S.rng() < 0.3 + mac / 140;
 }
 
 function enemyTeam(t) { return 1 - t; }
@@ -441,6 +540,7 @@ function spawnWave(S) {
 function addFx(S, f) { f.t = S.time; S.fx.push(f); }
 function log(S, type, text, extra) { S.events.push(Object.assign({ t: S.time, type, text }, extra || {})); }
 
+function minionGold(S, m) { return (m.ranged ? 15 : 21) + S.time / 30; }
 function counterMult(a, b) { return (a.kind === 'champ' && b.kind === 'champ' && COUNTERS[a.def.cls].includes(b.def.cls)) ? 1.12 : 1; }
 
 function damage(S, src, tgt, amt, isAbility) {
@@ -462,6 +562,7 @@ function damage(S, src, tgt, amt, isAbility) {
   }
   if (tgt.shield > 0) { const a = Math.min(tgt.shield, amt); tgt.shield -= a; amt -= a; }
   tgt.hp -= amt;
+  if (tgt.recallT > 0 && amt > 0) tgt.recallT = 0; // hit while channelling: recall cancelled
   if (tgt.kind === 'tower' || tgt.kind === 'core') tgt.lastHit = S.time;
   if (src.kind === 'champ') { src.dmgDealt += amt; if (tgt.kind === 'champ') tgt.dmgTaken += amt; }
   if (src.uid) tgt.hitBy && (tgt.hitBy[src.uid] = S.time);
@@ -483,11 +584,21 @@ function kill(S, src, tgt) {
   if (tgt.kind === 'minion') {
     const near = S.champs.filter(u => u.alive && u.team !== tgt.team && dist(u, tgt) < 260);
     const share = near.length === 1 ? 1 : 0.65;
-    for (const c of near) { const lan = S.time < 75 ? 0.6 + c.st.LAN / 125 : 1; c.gold += 24 * share * lan; c.lanGold += 24 * share * (lan - 1); c.xp += 30 * share * lan; if (c === killer) c.cs++; }
+    for (const c of near) { const lan = S.time < 75 ? 0.6 + c.st.LAN / 125 : 1; c.xp += 30 * share * lan; }
+    // Last hit: only the champion who lands the killing blow gets the gold. When a minion or tower finishes it,
+    // the closest champion still times the last hit some of the time (more often if farming); Laning decides how often.
+    let lh = killer;
+    if (!lh) {
+      let bd = 230;
+      for (const c of near) if (c.role !== 'Support' && c.recallT <= 0 && !c.retreating && dist(c, tgt) < bd) { bd = dist(c, tgt); lh = c; }
+      if (lh && S.rng() >= Math.max(0.05, Math.min(0.9, (lh.act === 'farm' ? 0.15 : 0) + (lh.st.LAN - 20) / 130))) lh = null;
+      else if (lh) lh.lanGold += minionGold(S, tgt);
+    }
+    if (lh) { const g = minionGold(S, tgt); earn(lh, g); lh.csGold += g; lh.cs++; }
   } else if (tgt.kind === 'champ') {
     tgt.deaths++; tgt.streak = 0;
     tgt.respawnAt = S.time + 7 + tgt.level * 0.9 + S.time / 30;
-    tgt.retreating = false; tgt.shield = 0; tgt.stunT = tgt.rootT = tgt.rapidT = tgt.tauntT = 0;
+    tgt.retreating = false; tgt.recallT = 0; tgt.shield = 0; tgt.stunT = tgt.rootT = tgt.rapidT = tgt.tauntT = 0;
     const assists = S.champs.filter(u => u.team !== tgt.team && u !== killer && tgt.hitBy[u.uid] != null && S.time - tgt.hitBy[u.uid] < 10);
     // healers/shielders near the killer count as assists
     let credited = killer;
@@ -502,11 +613,11 @@ function kill(S, src, tgt) {
     let bounty = 280 + 90 * Math.min(3, Math.max(0, (tgt._streakAtDeath || 0)));
     if (!S.firstBlood) { bounty += 120; S.firstBlood = true; }
     if (credited) {
-      credited.kills++; credited.streak++; credited.gold += bounty; credited.xp += 120 + tgt.level * 15;
+      credited.kills++; credited.streak++; earn(credited, bounty); credited.xp += 120 + tgt.level * 15;
     }
-    for (const a of assists) if (a !== credited) { a.assists++; a.gold += 110; a.xp += 60; }
+    for (const a of assists) if (a !== credited) { a.assists++; earn(a, 110); a.xp += 60; }
     // supports near the fight share assists
-    for (const u of S.champs) if (u.alive && u.team !== tgt.team && u !== credited && !assists.includes(u) && u.def.cls === 'Support' && dist(u, tgt) < 300) { u.assists++; u.gold += 80; u.xp += 50; }
+    for (const u of S.champs) if (u.alive && u.team !== tgt.team && u !== credited && !assists.includes(u) && u.def.cls === 'Support' && dist(u, tgt) < 300) { u.assists++; earn(u, 80); u.xp += 50; }
     const who = credited ? credited.def.name : (src.kind === 'tower' ? 'a tower' : 'minions');
     log(S, 'kill', `${who} took down ${tgt.def.name}`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y, killer: credited && credited.uid, victim: tgt.uid });
     addFx(S, { k: 'death', x: tgt.x, y: tgt.y, team: tgt.team });
@@ -514,7 +625,7 @@ function kill(S, src, tgt) {
     tgt.hitBy = {};
   } else if (tgt.kind === 'tower') {
     const team = S.teams[1 - tgt.team]; team.towers++;
-    for (const c of champsOf(S, 1 - tgt.team)) { c.gold += 140; c.xp += 40; }
+    for (const c of champsOf(S, 1 - tgt.team)) { earn(c, 140); c.xp += 40; }
     log(S, 'tower', `${team.name} destroyed the ${tgt.tier === 1 ? 'outer' : 'inner'} ${tgt.lane} tower`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y });
     addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, team: tgt.team });
   } else if (tgt.kind === 'core') {
@@ -528,11 +639,11 @@ function kill(S, src, tgt) {
     tgt.spawnAt = S.time + (tgt.type === 'warden' ? 50 : 70);
     if (tgt.type === 'warden') {
       team.wardenStacks = Math.min(3, team.wardenStacks + 1);
-      for (const c of champsOf(S, t)) { c.gold += 90; c.xp += 40; refreshStats(S, c); }
+      for (const c of champsOf(S, t)) { earn(c, 90); c.xp += 40; refreshStats(S, c); }
       log(S, 'objective', `${team.name} slew the Warden (+7% damage, ${team.wardenStacks} stack${team.wardenStacks > 1 ? 's' : ''})`, { team: t, x: tgt.x, y: tgt.y, obj: 'warden' });
     } else {
       team.siegeUntil = S.time + 45;
-      for (const c of champsOf(S, t)) { c.gold += 160; c.xp += 80; }
+      for (const c of champsOf(S, t)) { earn(c, 160); c.xp += 80; }
       log(S, 'objective', `${team.name} slew the Colossus (45s of siege power)`, { team: t, x: tgt.x, y: tgt.y, obj: 'colossus' });
     }
     team.objectives.push(tgt.type);
@@ -622,7 +733,7 @@ function teamThink(S, t) {
     if (S.rng() < want * 0.35 * (mac / 60) + edge) { T.objCommit = o.type; T.objUntil = time + 22; T.mode = 'objective'; T.target = o; return; }
   }
 
-  const midGame = time >= 45 || S.units.some(u => u.kind === 'tower' && !u.alive);
+  const midGame = time >= LANE_PHASE || S.units.some(u => u.kind === 'tower' && !u.alive);
   if (!midGame) { T.mode = 'lane'; T.target = null; return; }
 
   // Group and push the weakest enemy lane.
@@ -660,15 +771,18 @@ function champThink(S, u) {
   if (u.stunT > 0) return;
 
   const hpPct = u.hp / u.maxHp;
-  // Recall / heal at fountain.
+  // Channelling a recall: stand still until it finishes (step() teleports) or a hit cancels it.
+  if (u.recallT > 0) { u.act = 'recall'; return; }
+  // Going home to heal or shop: walk away until no enemy is close, then recall.
   if (u.retreating) {
     const b = BASE[u.team];
-    u.act = 'recall';
+    u.act = 'retreat';
     if (dist(u, b) < 70) { u.act = 'fountain'; if (u.hp >= u.maxHp * 0.97) u.retreating = false; return; }
-    // fight back if cornered by a low target
+    if (dist(u, b) > 260 && !S.champs.some(e => e.alive && e.team !== u.team && dist(e, u) < 420) && !enemyTowerCovering(S, u.team, u)) { startRecall(S, u); u.act = 'recall'; return; }
     moveTo(S, u, b.x, b.y);
     return;
   }
+  if (S.tick % 10 === 5 && wantsShop(S, u)) { u.retreating = true; startRecall(S, u); u.act = 'recall'; return; }
 
   const enemies = S.champs.filter(e => e.alive && e.team !== u.team && dist(e, u) < 340);
   if (hpPct < (RETREAT_THR[aggr] + (u.st.MAC - 50) / 600) * (T.mode === 'push' ? 0.6 : 1) && !(enemies.some(e => e.hp / e.maxHp < 0.15 && dist(e, u) < u.range + 30))) { u.retreating = true; return; }
@@ -695,7 +809,11 @@ function champThink(S, u) {
     const ratio = A / Math.max(1, E);
     const thr = TACTIC_THR[aggr] - (u.st.TF - 50) / 350 - (T.mode === 'group' || T.mode === 'objective' || T.mode === 'defend' ? 0.12 : 0) + u.noise - (u.def.cls === 'Assassin' || u.def.tags.includes('dive') ? 0.12 : 0) + (u.def.cls === 'Marksman' ? 0.05 : 0);
     const lowTarget = enemies.find(e => e.hp / e.maxHp < 0.22 && dist(e, u) < u.range + 80);
-    if (ratio >= thr || (lowTarget && hpPct > 0.35) || call === 'fight') {
+    // Laning: farm instead of trading evenly. Only take a fight with a clear edge (Laning reads the edge better)
+    // or a kill in reach; otherwise fall through to last-hitting.
+    const farming = u.lane && S.time < LANE_PHASE && T.mode !== 'defend' && T.mode !== 'push' && S.units.some(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 190);
+    const need = farming ? thr * (1.45 - u.st.LAN / 400) : thr;
+    if (ratio >= need || (lowTarget && hpPct > 0.35) || call === 'fight') {
       const tgt = chooseTarget(u, enemies);
       if (tgt) {
         // Don't dive an enemy tower for a healthy target unless we have numbers.
@@ -842,7 +960,10 @@ function basicAttack(S, u, tgt) {
   u.atkCd = 1 / as;
   let dmg = u.dmg;
   if (tgt.kind === 'mon') dmg *= 1.2;
+  if (tgt.kind === 'minion') dmg *= 0.75 + u.st.LAN / 200; // Laning: cleaner last hits and wave clear
+  const before = tgt.hp + (tgt.shield || 0);
   damage(S, u, tgt, dmg, false);
+  if (u.ls) u.hp = Math.min(u.maxHp, u.hp + Math.max(0, before - Math.max(0, tgt.hp) - (tgt.shield || 0)) * u.ls);
   // Presentation only: the renderer draws each champion's own attack animation and projectile from this.
   addFx(S, { k: 'atk', src: u.uid, tgt: tgt.uid, x: u.x, y: u.y, tx: tgt.x, ty: tgt.y, team: u.team, ranged: u.range > 60 });
 }
@@ -971,7 +1092,7 @@ function minionThink(S, m) {
   for (const e of S.units) {
     if (!e.alive || e.team === m.team || e.kind === 'mon') continue;
     if (e.kind === 'champ' || e.kind === 'minion') {
-      const d = dist(m, e) - (e.kind === 'champ' ? 25 : 0);
+      const d = dist(m, e) + (e.kind === 'champ' ? 45 : 0); // minions prefer minions over champions
       if (d < bd) { bd = d; tgt = e; }
     }
   }
@@ -1032,17 +1153,22 @@ function step(S) {
     if (u.kind === 'champ') {
       if (u.abCd > 0) u.abCd -= DT; if (u.stunT > 0) u.stunT -= DT; if (u.rootT > 0) u.rootT -= DT; if (u.rapidT > 0) u.rapidT -= DT; if (u.tauntT > 0) u.tauntT -= DT;
       if (u.shield > 0) u.shield = Math.max(0, u.shield - u.maxHp * 0.02 * DT);
+      if (u.recallT > 0) {
+        u.recallT -= DT;
+        if (u.recallT <= 1e-6) { u.recallT = 0; u.recalls++; u.x = u.px = BASE[u.team].x; u.y = u.py = BASE[u.team].y; addFx(S, { k: 'recalled', src: u.uid, x: u.x, y: u.y, team: u.team }); }
+      }
     }
   }
   // income + levels
   for (const u of S.champs) {
     const jg = u.role === 'Jungle' && S.teams[u.team].mode === 'lane' && !S.teams[u.team].gankLane;
     const lan = S.time < 75 ? 0.6 + u.st.LAN / 125 : 1;
-    u.gold += (3 + (jg ? 4.5 : 0)) * DT * lan; u.xp += (1.6 + (jg ? 3.2 : 0)) * DT * lan; u.lanGold += (3 + (jg ? 4.5 : 0)) * DT * (lan - 1);
+    // Passive income; the jungler clears camps and the support has no last hits, so both get more of it.
+    earn(u, (PASSIVE_GOLD + (jg ? 4.5 : 0) + (u.role === 'Support' ? SUPPORT_GOLD : 0)) * DT); u.xp += (1.6 + (jg ? 3.2 : 0)) * DT * lan;
     let lv = false; while (u.level < 13 && u.xp >= XP_FOR(u.level + 1)) { u.level++; lv = true; }
     if (S.tick % 10 === 0 || lv) refreshStats(S, u);
     if (!u.alive && S.time >= u.respawnAt) { u.alive = true; u.x = u.px = BASE[u.team].x; u.y = u.py = BASE[u.team].y; u.hp = u.maxHp; u.hitBy = {}; }
-    if (u.alive && dist(u, BASE[u.team]) < 80) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.18 * DT); }
+    if (u.alive && dist(u, BASE[u.team]) < 80) { shop(S, u); u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.18 * DT); }
   }
   // monsters
   monThink(S, S.mons.warden); monThink(S, S.mons.colossus);
@@ -1118,6 +1244,10 @@ function analyze(S, picks) {
   // Objectives
   const ow = W.objectives.length, ol = L.objectives.length;
   if (ow !== ol) out.push({ team: ow > ol ? w : l, text: `Objectives: ${W.name} took ${ow}, ${L.name} took ${ol}.${W.objectives.includes('colossus') ? ` The Colossus gave ${W.name} the siege power to break the base.` : ''}` });
+  // Economy: last hits and items.
+  const csT = t => cs(t).reduce((a, c) => a + c.cs, 0), itT = t => cs(t).reduce((a, c) => a + c.items.filter(id => ITEM[id].tier >= 2).length, 0);
+  const csd = csT(w) - csT(l);
+  if (Math.abs(csd) >= 15) out.push({ team: csd > 0 ? w : l, text: `Farm: ${csd > 0 ? W.name : L.name} out-last-hit them ${Math.max(csT(w), csT(l))} to ${Math.min(csT(w), csT(l))}, and finished ${csd > 0 ? itT(w) : itT(l)} full items to ${csd > 0 ? itT(l) : itT(w)}.` });
   // Fights
   const fw = S.fightLog.filter(f => f.w === w).length, fl = S.fightLog.filter(f => f.w === l).length;
   if (fw + fl) out.push({ team: fw >= fl ? w : l, text: `Teamfights: ${W.name} won ${fw}, ${L.name} won ${fl}.` });
@@ -1138,7 +1268,9 @@ function analyze(S, picks) {
     const avg = champsOf(S, c.team).reduce((x, y) => x + y.player.rating, 0) / 5;
     const under = c.player.rating < avg ? 1.4 : 1;
     const nm = `${c.player.name} (OVR ${c.player.rating}, ${c.def.name})`;
-    if (c.st.LAN >= 75 && c.lanGold > 60) cand.push({ team: c.team, v: c.lanGold / 150 * under, text: `${nm}: Laning ${c.st.LAN} banked ${Math.round(c.lanGold)} extra gold before 1:15.` });
+    if (c.st.LAN >= 75 && c.lanGold > 120) cand.push({ team: c.team, v: c.lanGold / 250 * under, text: `${nm}: Laning ${c.st.LAN} timed ${c.cs} last hits, ${Math.round(c.lanGold)} gold of it from minions others had softened.` });
+    const legend = c.items.filter(id => ITEM[id].tier === 3);
+    if (c.st.MAC >= 75 && legend.length && c.legendAt && c.legendAt < S.time * 0.8) cand.push({ team: c.team, v: (S.time - c.legendAt) / 60 * under, text: `${nm}: Macro ${c.st.MAC} recalled at the right moments and finished ${ITEM[legend[0]].name} by ${fmt(c.legendAt)}.` });
     if (c.st.TF >= 75 && c.tfDmg > 150) cand.push({ team: c.team, v: c.tfDmg / 250 * under, text: `${nm}: Teamfighting ${c.st.TF} added ${(c.tfDmg / 1000).toFixed(1)}k damage in big fights.` });
     if (c.st.MEC >= 78 && c.mecDmg > 400) cand.push({ team: c.team, v: c.mecDmg / 500 * under, text: `${nm}: Mechanics ${c.st.MEC} added ${(c.mecDmg / 1000).toFixed(1)}k damage overall.` });
     if (c.form > 1.04) cand.push({ team: c.team, v: (c.form - 1) * 60 * under, text: `${nm} had a hot day: ${Math.round((c.form - 1) * 100)}% above their usual level.` });
@@ -1149,7 +1281,7 @@ function analyze(S, picks) {
 }
 function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 
-const OMM = { STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
+const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
   makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment,
   PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;

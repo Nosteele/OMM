@@ -66,6 +66,7 @@ const watch = `
 const out = read('page.html')
   .replace('<title>OMM match prototype</title>', '<title>OMM match</title>')
   .replace('/*SPR*/', () => read('sprites.js'))
+  .replace('/*ITEMS*/', () => read('item-icons.js'))
   .replace('/*PORTRAIT*/', () => read('portraits.js'))
   .replace('/*ANIM*/', () => read('anims.js'))
   .replace('/*SIM*/', () => read('sim.js') + '\n' + bridge)
