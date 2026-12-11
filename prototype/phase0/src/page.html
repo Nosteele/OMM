@@ -107,6 +107,13 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .card .nm{font:700 11px "Chakra Petch";text-transform:uppercase;letter-spacing:-.03em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .cl{font-size:10px;color:var(--mute);line-height:1.2}
 .card.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset}
+.card.pend{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset,0 0 14px #f0c04088;animation:pend 1.2s linear}
+@keyframes pend{from{transform:scale(.94)}to{transform:none}}
+.detail button.undo{position:relative;overflow:hidden;background:var(--panel);border:2px solid var(--gold);color:var(--gold);font-weight:700}
+.undo-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--gold);transform-origin:left;animation:undo 1.2s linear forwards}
+@keyframes undo{to{transform:scaleX(0)}}
+.card,.detail button,button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(hover:none) and (pointer:coarse){.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
 .card.gone{opacity:.3;pointer-events:none}.card.gone img{filter:grayscale(1)}
 .card.gone.by0{border-color:var(--tide)}.card.gone.by1{border-color:var(--ember)}
 .card .sug{position:absolute;top:3px;left:3px;font:700 9px "Chakra Petch";letter-spacing:.08em;background:var(--gold);color:#221a00;border-radius:2px;padding:1px 4px}

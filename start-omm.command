@@ -45,7 +45,20 @@ echo "Database ready."
 
 # Database migrations (server/db/*.sql) are applied by the API itself on startup and recorded in schema_migrations.
 
+# Phones on the same Wi-Fi reach the API through this Mac's network address (the API listens on all interfaces).
+LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')
+LOCAL_NAME=$(scutil --get LocalHostName 2>/dev/null)
+echo
+echo "=================================================================="
+echo " Play on your phone (same Wi-Fi as this computer), open Safari and go to:"
+[ -n "$LAN_IP" ] && echo "     http://$LAN_IP:5080"
+[ -n "$LOCAL_NAME" ] && echo "  or http://$LOCAL_NAME.local:5080"
+echo " Then tap Share > Add to Home Screen to install it like an app."
+echo " If macOS asks whether \"dotnet\" may accept incoming connections, click Allow."
+echo "=================================================================="
+echo
+
 ( sleep 8; open "http://localhost:5080" 2>/dev/null || xdg-open "http://localhost:5080" >/dev/null 2>&1 ) &
 echo "Starting the OMM API on http://localhost:5080 (Ctrl+C to stop)..."
-dotnet run --project src/Omm.Api
+dotnet run --project src/Omm.Api --urls "http://0.0.0.0:5080"
 pause_exit 0
