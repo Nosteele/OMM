@@ -1,0 +1,12 @@
+{
+  "name": "omm-ui-tests",
+  "private": true,
+  "description": "Browser tests for the OMM test app. Start the API first (start-omm.command / .bat), then: npm install && npm test",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 onboarding.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

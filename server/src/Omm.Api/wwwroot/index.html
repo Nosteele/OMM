@@ -146,6 +146,7 @@
   .welcome ol { margin: 8px 0 12px; padding-left: 20px; color: var(--dim); font-size: 13px; }
   .welcome ol li { margin: 3px 0; }
   .welcome .row input { flex: 1; }
+  .welcome-form { margin: 0; }
   .starter-note { border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--panel2); border-radius: 0 8px 8px 0; margin-top: 8px; font-size: 13px; }
   /* draft plan editor (draft-plan.js) */
   .dp-art { display: inline-grid; place-items: center; flex: none; border-radius: 9px; background: var(--bgc, var(--panel2)); overflow: hidden; font-weight: 700; }
@@ -334,28 +335,35 @@ function renderClub() {
 const wagesDue = payroll => Math.ceil(payroll * (state.splitsLeft || 4) / 4);
 $('clubSel').onchange = e => selectClub(e.target.value).then(() => $('fitsCap').checked && reload());
 // New managers start here: name the club, then the tutorial walks them through their first week.
+// The form appears in two places at once (the Team tab when there's no club, and the "+ Club" sheet), so it uses classes
+// and every lookup is scoped to its own container. (With ids, the sheet's button found the Team card's form instead
+// and did nothing.)
 const welcomeHtml = () => `<div class="welcome"><div class="sub">Welcome, manager</div><div class="big">Start your club</div>
   <ol><li>Sign five players from the shared market, one per role.</li><li>Set your starting five and a draft plan.</li>
   <li>Play a friendly against the CPU.</li><li>Your first week is a <b>Starter League</b> against 7 CPU clubs. After it you join the weekly ladder.</li></ol>
-  <div class="row"><input id="clubName" maxlength="40" placeholder="Club name" autocomplete="off"><button class="primary" id="createClub">Create club</button></div>
-  <div class="note sub bad" id="createErr"></div></div>`;
-function wireWelcome(onDone) {
-  const go = async () => {
-    const name = $('clubName').value.trim();
-    if (!name) { $('createErr').textContent = 'Give your club a name.'; return; }
-    $('createClub').disabled = true;
+  <form class="row welcome-form"><input name="club" maxlength="40" placeholder="Club name" autocomplete="off" aria-label="Club name">
+    <button class="primary" type="submit">Create club</button></form>
+  <div class="note sub bad welcome-err" role="alert"></div></div>`;
+function wireWelcome(root, onDone) {
+  const form = root.querySelector('.welcome-form'), input = form.elements.club, btn = form.querySelector('button'), err = root.querySelector('.welcome-err');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) { err.textContent = 'Give your club a name.'; input.focus(); return; }
+    btn.disabled = true; err.textContent = '';
     try {
       const c = await api('/clubs', { method: 'POST', body: JSON.stringify({ name }) });
       onDone && onDone(); localStorage.removeItem('omm.coachMin');
       await loadClubs(c.id); setView('team'); toast(`Welcome to ${c.name}!`, 'good');
-    } catch (e) { $('createErr').textContent = e.code === 'name_taken' ? 'That club name is taken.' : e.message; $('createClub').disabled = false; }
+    } catch (e) { err.textContent = e.code === 'name_taken' ? 'That club name is taken.' : (e.message || 'Could not create the club.'); }
+    finally { btn.disabled = false; }
   };
-  $('createClub').onclick = go;
-  $('clubName').onkeydown = e => { if (e.key === 'Enter') go(); };
+  return input;
 }
 $('newClub').onclick = () => {
-  $('sheet').innerHTML = welcomeHtml(); wireWelcome(closeSheet);
-  $('scrim').classList.add('open'); $('sheet').classList.add('open'); $('clubName').focus();
+  $('sheet').innerHTML = welcomeHtml();
+  const input = wireWelcome($('sheet'), closeSheet);
+  $('scrim').classList.add('open'); $('sheet').classList.add('open'); input.focus();
 };
 
 // ---------- free agents ----------
@@ -426,7 +434,7 @@ const starters = () => new Set((state.club?.lineup || []).filter(Boolean));
 function renderTeam() {
   const c = state.club;
   if (!c) {
-    $('clubCard').innerHTML = welcomeHtml(); wireWelcome();
+    $('clubCard').innerHTML = welcomeHtml(); wireWelcome($('clubCard'));
     $('lineupList').innerHTML = ''; $('benchList').innerHTML = ''; $('teamResults').innerHTML = ''; renderLobby(); return;
   }
   const filled = c.lineup.filter(Boolean).length;
