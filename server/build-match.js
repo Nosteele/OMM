@@ -37,6 +37,7 @@ const bridge = `
 `;
 const out = read('page.html')
   .replace('<title>OMM match prototype</title>', '<title>OMM match</title>')
+  .replace('/*SPR*/', () => read('sprites.js'))
   .replace('/*SIM*/', () => read('sim.js') + '\n' + bridge)
   .replace('/*UI*/', () => read('ui.js'));
 fs.writeFileSync(path.join(__dirname, 'src', 'Omm.Api', 'wwwroot', 'match.html'), out);
