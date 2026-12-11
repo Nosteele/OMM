@@ -15,7 +15,8 @@ services:
       - ./db/002_matches.sql:/docker-entrypoint-initdb.d/04-matches.sql:ro
       - ./db/003_league.sql:/docker-entrypoint-initdb.d/05-league.sql:ro
       - ./db/004_draft_plan.sql:/docker-entrypoint-initdb.d/06-draft-plan.sql:ro
-      - ./db/test-db.sh:/docker-entrypoint-initdb.d/07-test-db.sh:ro
+      - ./db/005_starter.sql:/docker-entrypoint-initdb.d/07-starter.sql:ro
+      - ./db/test-db.sh:/docker-entrypoint-initdb.d/08-test-db.sh:ro
       - omm-pg:/var/lib/postgresql/data
 volumes:
   omm-pg:

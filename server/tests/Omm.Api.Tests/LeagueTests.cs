@@ -143,11 +143,45 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.Equal(2, (int)ladder["split"]!["week"]!);
         Assert.Equal("regular", (string)ladder["split"]!["state"]!);
 
-        // ---- A club created on Monday takes over a CPU seat in the bottom tier straight away.
+        // ---- A new club's first Split is a Starter League: it and 7 CPU clubs. Created early Monday, it gets the full 7 rounds.
         var late = await NewClub("late");
+        await Fill(late, 120);
         var lateView = await Get($"/api/clubs/{late.Id}/league");
         Assert.True((bool)lateView["inLeague"]!);
-        Assert.Equal("Premier", (string)lateView["tierName"]!);
+        Assert.True((bool)lateView["starter"]!);
+        Assert.True((bool)lateView["revealed"]!);   // nothing to reveal: the tutorial introduces it
+        Assert.Equal("Starter League", (string)lateView["league"]!["name"]!);
+        Assert.Equal(7, lateView["league"]!["seats"]!.AsArray().Count(x => (bool)x!["cpu"]!));
+        Assert.Equal(28, lateView["league"]!["fixtures"]!.AsArray().Count);
+        Assert.Equal(Week1.AddDays(7).AddHours(12), (DateTimeOffset)lateView["next"]!["kickoffAt"]!);
+        Assert.Equal(2, (await Get("/api/ladder"))["tiers"]!.AsArray().Count);   // not part of the pyramid
+
+        // Created on Friday night, it is cut to the 4 weekend rounds, which don't hold up the real leagues' playoffs.
+        await Clock(Week1.AddDays(11).AddHours(21));
+        var friday = await NewClub("fri");
+        var fridayView = await Get($"/api/clubs/{friday.Id}/league");
+        Assert.True((bool)fridayView["starter"]!);
+        Assert.Equal(16, fridayView["league"]!["fixtures"]!.AsArray().Count);
+        Assert.Equal("playoffs", (string)fridayView["split"]!["state"]!);
+
+        // ---- At Sunday's rollover both finish their Starter League (paid like the bottom tier) and are drawn into the
+        // bottom tier of the ladder for week 3.
+        await Clock(Week1.AddDays(14).AddHours(1));
+        ladder = await Get("/api/ladder");
+        Assert.Equal(3, (int)ladder["split"]!["week"]!);
+        var bottomName = (string)ladder["tiers"]!.AsArray().Last()!["name"]!;
+        foreach (var c in new[] { late, friday })
+        {
+            var h = (await Get($"/api/clubs/{c.Id}/history"))["splits"]!.AsArray();
+            Assert.Single(h);
+            Assert.True((bool)h[0]!["starter"]!);
+            Assert.Equal(c == late ? 7 : 4, (int)h[0]!["wins"]! + (int)h[0]!["losses"]!);
+            var v = await Get($"/api/clubs/{c.Id}/league");
+            Assert.True((bool)v["inLeague"]!);
+            Assert.False((bool)v["starter"]!);
+            Assert.Equal(bottomName, (string)v["tierName"]!);
+        }
+        Assert.Contains(await Ledger(late.Id), e => e.StartsWith("Starter League payout"));
 
         // ---- Season break after week 4: everyone is a year older and 1-season contracts run out.
         var someone = (await http.GetFromJsonAsync<ClubInfo>($"/api/clubs/{clubs[1].Id}", Json))!.Roster[0];

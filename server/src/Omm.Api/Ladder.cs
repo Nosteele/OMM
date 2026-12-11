@@ -158,6 +158,31 @@ public static class Ladder
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(unspecified, tz), TimeSpan.Zero);
     }
 
+    // ---------- Starter League (a new manager's first Split: them and 7 CPU clubs) ----------
+
+    /// CPU strength in a Starter League, from a soft opener to about what 10,000 coins buys (5 players near 70 OVR).
+    public static readonly int[] StarterCpuOvr = [52, 56, 59, 62, 65, 68, 71];
+    public const int StarterMinRounds = 3;
+    /// A Starter League round needs this much notice, so the manager can sign players before the first kickoff.
+    public static readonly TimeSpan StarterLead = TimeSpan.FromMinutes(15);
+
+    /// Kickoffs for a Starter League joined at `now` in the week that starts at `weekStart`. Rounds play at 12:00 and
+    /// 20:00 every day (up to 7, a full round robin), the last one no later than Sunday 22:00 so it is done before the
+    /// rollover. Joined too late in the week for 3 of those, it plays 3 rounds an hour apart instead (as many as fit).
+    /// Empty = no time left this week: the club simply joins the next draw.
+    public static DateTimeOffset[] StarterKickoffs(DateTimeOffset weekStart, DateTimeOffset now, TimeZoneInfo tz)
+    {
+        var earliest = now + StarterLead;
+        var latest = At(weekStart, (6, 22), tz);
+        var slots = Enumerable.Range(0, 7).SelectMany(d => new[] { At(weekStart, (d, 12), tz), At(weekStart, (d, 20), tz) })
+            .Where(k => k >= earliest && k <= latest).Take(Seats - 1).ToArray();
+        if (slots.Length >= StarterMinRounds) return slots;
+        var u = earliest.UtcDateTime;
+        var first = new DateTimeOffset(u.Year, u.Month, u.Day, u.Hour, 0, 0, TimeSpan.Zero);
+        if (first < earliest) first = first.AddHours(1);
+        return Enumerable.Range(0, StarterMinRounds).Select(i => first.AddHours(i)).Where(k => k <= latest).ToArray();
+    }
+
     /// Games needed to take a playoff series.
     public static int Games(string stage) => stage switch { "semi" => 3, "final" => 5, _ => 1 };
 

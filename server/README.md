@@ -21,12 +21,12 @@ docker compose up -d                 # or: podman compose up -d; Postgres on :54
 dotnet run --project src/Omm.Api     # http://localhost:5080
 ```
 
-Open http://localhost:5080, tap **+ Club** to make a test club, sign one player per role on **Free agents**,
-then play on **Match**. An existing database needs `psql -d omm -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql` (and the same on `omm_test`).
+Open http://localhost:5080, name a club on the welcome card (or **+ Club**) and follow the tutorial: sign one player per role,
+confirm the starting five, save a draft plan, play the CPU, and meet your Starter League. An existing database needs `psql -d omm -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql -f db/005_starter.sql` (and the same on `omm_test`).
 First start of the database takes ~30 seconds while the seed loads.
 
 Without Docker: create a database `omm`, then
-`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql`,
+`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql -f db/005_starter.sql`,
 and set `ConnectionStrings__Omm` if your login differs from `appsettings.json`.
 
 ## Tests
@@ -40,7 +40,7 @@ so never point them at a database you care about. They cover: hidden values neve
 and sorting, sign/release round trip, four clubs racing for one player (exactly one wins), roster limit,
 affordability (no wage cap), bad input, the ladder rules (pyramid, round robin, pot draw, tie-breaks, DST-safe kickoffs)
 and one full ladder run: draw, lineup lock, 7 rounds simmed on the server, playoffs, rollover with promotion and
-relegation, a mid-week takeover, and the Season break. The test classes run one at a time; the ladder run takes about a minute.
+relegation, Starter Leagues (full week and cut short) and graduation into the bottom tier, the tutorial steps, and the Season break. The test classes run one at a time; the ladder run takes about a minute.
 
 ## API
 
@@ -64,6 +64,7 @@ relegation, a mid-week takeover, and the Season break. The test classes run one 
 | POST | `/api/clubs/{id}/league/reveal` | Marks this week's draw as seen (the app plays the reveal first) |
 | PUT | `/api/clubs/{id}/game-plan` | `{aggr: safe\|balanced\|aggressive, focus: objectives\|teamfight\|split}` → 409 `locked` within 10 min of a kickoff |
 | GET/PUT | `/api/clubs/{id}/draft-plan` | Draft plan for league matches (see below). PUT cleans rather than rejects and returns the stored plan; 400 `bad_plan` if the body isn't an object, 409 `locked` within 10 min of a kickoff |
+| GET/PUT | `/api/clubs/{id}/tutorial` | New-manager tutorial (see below). PUT `{seen: step}` marks an optional step read or skipped, `{done: true}` ends it; 400 `bad_step` |
 | GET | `/api/clubs/{id}/history` | Finished Splits (tier, place, move, coins) and recent coin ledger |
 | GET | `/api/leagues/{id}` | Any league: seats, table, fixtures |
 | GET | `/api/fixtures/{id}` | One fixture plus `input`, the exact sim input, for replays |
@@ -99,8 +100,28 @@ Design: weekly Splits inside four-week Seasons ([design doc](https://claude.ai/a
 - **Season break** (end of week 4): players age a year and grow or decline (growth curve from `stat-gen/growth.py`,
   stats shift together so OVR moves by the same amount), contracts lose a Season and expired players become free agents,
   veterans may retire, and free agents' asking wages follow their new OVR.
-- **Managers.** A club created Monday to Wednesday takes over a CPU seat in the bottom tier, keeping its results so far;
-  later it joins Monday's draw. A club not opened for 14 days goes dormant at rollover and comes back two tiers lower.
+- **Managers.** A new club's first Split is a **Starter League** (below), then it joins the next weekly draw. A club not
+  opened for 14 days goes dormant at rollover and comes back two tiers lower (early in the week it takes over a CPU seat
+  in the bottom tier, keeping that seat's results).
+
+## Starter League and tutorial
+
+A new manager never drops into a real league mid-week. Their first Split is a private **Starter League**: their club
+and 7 CPU clubs (52 to 71 OVR, soft opener to about what the 10,000-coin start buys), simmed by the server like any league.
+
+- **Schedule.** Rounds at 12:00 and 20:00 every day, up to 7 (a full round robin), the last by Sunday 22:00, each at least
+  15 minutes after the club was created. Created early in the week it is a full 7 rounds; later it is cut to what fits
+  (Friday night: the 4 weekend slots). With fewer than 3 slots left it plays 3 rounds an hour apart; after about
+  21:45 on Sunday there is no Starter League and the club just enters the draw. A club created after Sunday's rollover
+  plays its Starter League over the coming week.
+- **No playoffs, promotion or relegation.** Paid like the bottom tier: coins per win, a payout by final place and the
+  tier income at rollover, minus a quarter of the Season's wages.
+- **Then the ladder.** At the rollover the club enters the next draw in the **bottom tier**, ranked behind clubs that
+  finished a real league there and then by strength. The Starter League shows in the club's history but not on the ladder.
+- **Tutorial** (`GET /tutorial`). Five steps, each worked out from the club's real state, so the app only displays it:
+  `sign` (a player for every role), `lineup` (starting five saved), `draft` (a draft plan saved), `match` (a CPU friendly
+  finished) and `league` (read the Starter League explainer). `draft`, `match` and `league` can be skipped. Once every
+  step is done it stays done. Clubs that existed before `005_starter.sql` count as finished.
 
 In Development the League tab has a dev clock (+1 hour, +12 hours, +1 day, +1 week) to play a week out in a minute.
 
