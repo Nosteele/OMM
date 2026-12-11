@@ -1,0 +1,20 @@
+const { chromium } = require(process.env.PW || 'playwright');
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const p = await b.newPage({ viewport: { width: +(process.env.W||1280), height: 900 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto('file://' + process.cwd() + '/dist/index.html');
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: '/tmp/s1.png' });
+  await p.click('#goDraft'); await p.waitForTimeout(3500);
+  await p.screenshot({ path: '/tmp/s2.png' });
+  await p.click('#autoDraft'); await p.waitForTimeout(900);
+  await p.screenshot({ path: '/tmp/s3.png', fullPage: true });
+  await p.click('#goMatch'); await p.waitForTimeout(500);
+  await p.click('[data-s="8"]'); await p.waitForTimeout(6000);
+  await p.screenshot({ path: '/tmp/s4.png' });
+  await p.click('[data-s="skip"]'); await p.waitForTimeout(2500);
+  await p.screenshot({ path: '/tmp/s5.png', fullPage: true });
+  console.log('errors:', errs);
+  await b.close();
+})();

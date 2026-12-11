@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMM match prototype</title>
+<meta name="claude:search" content="A playable prototype of a MOBA team-manager game: draft five champions against an AI club through a pick-and-ban phase, set team tactics, then watch a top-down 5v5 match simulate with three coaching calls. Dark arena look with blue and red teams on a small three-lane map, a live event feed and a post-match report explaining why the match was won.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#191e28;--panel2:#212836;--line:#2c3546;--ink:#e9edf4;--mute:#97a2b6;--tide:#3a9cff;--ember:#ff5b3d;--gold:#f2c14e;--good:#55d38a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,48px)}h2{font-size:24px}h3{font-size:17px}
+button{font:600 15px/1 Inter,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover:not(:disabled){border-color:#4a5872}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--tide);border-color:var(--tide);color:#04121f}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:20px 16px 48px}
+.mute{color:var(--mute)}.small{font-size:13px}
+.tide{color:var(--tide)}.ember{color:var(--ember)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.screen{display:none}.screen.show{display:block}
+header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--mute);margin:2px 4px 0 0}
+/* setup */
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center;margin-bottom:28px}
+.hero canvas{width:100%;aspect-ratio:1;border-radius:14px;background:#17231c}
+.hero p{font-size:17px;max-width:60ch}
+.clubs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.club{background:var(--panel);border-radius:12px;padding:16px;border-top:4px solid var(--tide)}
+.club.red{border-top-color:var(--ember)}
+.pl{display:grid;grid-template-columns:70px minmax(0,1fr) 40px;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
+.pl:first-of-type{border-top:0}
+button.pl{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;font-weight:400;padding:8px 6px;min-height:52px}
+button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);border-radius:8px}
+.pl b{font-family:"Chakra Petch";font-size:16px}
+.ovr{font:700 18px "Chakra Petch";text-align:right}
+.mast{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.mast svg{width:22px;height:22px}
+.stats{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mute);margin:2px 0}.stats .hi{color:var(--gold);font-weight:600}
+@media(max-width:760px){.hero,.clubs{grid-template-columns:minmax(0,1fr)}}
+/* draft */
+.seq{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:10px 0 16px}
+.seq i{height:8px;border-radius:2px;background:var(--line)}
+.seq i.b0{background:color-mix(in srgb,var(--tide) 45%,transparent)}.seq i.b1{background:color-mix(in srgb,var(--ember) 45%,transparent)}
+.seq i.p0{background:var(--tide)}.seq i.p1{background:var(--ember)}.seq i.now{outline:2px solid var(--gold);outline-offset:1px}
+.draft{display:grid;grid-template-columns:200px minmax(0,1fr) 200px;gap:16px}
+.side{background:var(--panel);border-radius:12px;padding:12px}
+.side h3{margin-bottom:8px}
+.slot{display:flex;gap:8px;align-items:center;height:48px;border-radius:8px;padding:0 8px;background:var(--panel2);margin-bottom:6px;font-size:14px}
+.slot svg{width:34px;height:34px;flex:none}
+.slot .who{font-size:12px;color:var(--mute);display:block}
+.bans{display:flex;gap:6px;margin:8px 0 12px}.bans span{width:34px;height:34px;border-radius:8px;background:var(--panel2);display:grid;place-items:center;position:relative;overflow:hidden}
+.bans svg{width:34px;height:34px;filter:grayscale(1);opacity:.6}
+.bans span.x::after{content:"";position:absolute;inset:0;background:linear-gradient(45deg,transparent 46%,var(--ember) 47% 53%,transparent 54%)}
+.turn{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border-radius:12px;padding:12px 16px}
+.turn strong{font:600 20px "Chakra Petch"}
+.timer{font:700 26px "Chakra Petch";min-width:3ch;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.card{position:relative;background:var(--panel);border:2px solid transparent;border-radius:12px;padding:10px;text-align:left;min-height:120px;display:flex;flex-direction:column;gap:4px;font-weight:500}
+.card svg{width:46px;height:46px}
+.card .nm{font:600 16px "Chakra Petch"}
+.card .cl{font-size:12px;color:var(--mute)}
+.card.sel{border-color:var(--gold)}
+.card.gone{opacity:.25;pointer-events:none}
+.card .sug{position:absolute;top:8px;right:8px;font-size:11px;background:var(--gold);color:#221a00;border-radius:99px;padding:2px 7px}
+.card .star{font-size:12px;color:var(--gold)}
+.detail{background:var(--panel);border-radius:12px;padding:14px;margin-top:12px;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center}
+.detail svg{width:64px;height:64px}
+@media(max-width:900px){.draft{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.draft .mid{grid-column:1/-1;order:-1}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail{grid-template-columns:48px minmax(0,1fr)}.detail button{grid-column:1/-1}}
+/* tactics */
+.lineups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.tac{background:var(--panel);border-radius:12px;padding:16px;margin-bottom:12px}
+.warn{color:var(--gold);font-size:12px}
+@media(max-width:760px){.lineups{grid-template-columns:minmax(0,1fr)}}
+/* match */
+.match{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.board{position:relative}
+#map{width:100%;aspect-ratio:1;display:block;border-radius:14px;background:#17231c}
+.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:var(--panel);border-radius:12px;padding:10px 14px;margin-bottom:10px}
+.score .k{font:700 30px "Chakra Petch"}
+.score .r{text-align:right}
+.clock{font:600 20px "Chakra Petch";text-align:center}
+.lead{font-size:12px;text-align:center;color:var(--mute)}
+.ctrl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.ctrl button{padding:0 12px}
+.calls{background:var(--panel);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.calls .row button{flex:1 1 30%;font-size:13px;padding:0 8px}
+.champs{background:var(--panel);border-radius:12px;padding:6px 10px;margin-bottom:10px}
+.cr{display:grid;grid-template-columns:28px minmax(0,1fr) 30px 66px;gap:8px;align-items:center;padding:4px 0;font-size:13px}
+.cr svg{width:28px;height:28px}
+.cr .hp{height:5px;background:#000a;border-radius:3px;overflow:hidden;margin-top:3px}
+.cr .hp i{display:block;height:100%}
+.cr.dead{opacity:.4}
+.cr .kda{text-align:right;font-variant-numeric:tabular-nums}
+.cr .lv{font:600 13px "Chakra Petch";text-align:center}
+.sep{border-top:1px solid var(--line);margin:4px 0}
+.feed{background:var(--panel);border-radius:12px;padding:10px 12px;height:220px;overflow:auto;font-size:13px}
+.feed div{padding:3px 0;border-bottom:1px solid #ffffff08}
+.feed time{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.feed .t0{color:#9bcaff}.feed .t1{color:#ffab98}.feed .obj{color:var(--gold)}
+@media(max-width:900px){.match{grid-template-columns:minmax(0,1fr)}}
+/* result */
+.banner{border-radius:14px;padding:22px;margin-bottom:16px;background:var(--panel);border-left:6px solid var(--tide)}
+.banner.lose{border-left-color:var(--ember)}
+.banner h1{font-size:clamp(36px,7vw,56px)}
+.res{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+.box{background:var(--panel);border-radius:12px;padding:16px;margin-bottom:16px}
+.box h3{margin-bottom:10px}
+.why li{margin:6px 0}
+#graph{width:100%;height:200px;display:block}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+.again{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--panel);border-radius:12px;padding:16px;margin-bottom:16px}
+.again strong{font:600 20px "Chakra Petch";margin-right:auto}
+.scroll{overflow-x:auto}
+@media(max-width:900px){.res{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div><h1>OMM <span class="mute" style="font-weight:500">match prototype</span></h1></div>
+  <div class="small mute" id="played"></div>
+</header>
+
+<section class="screen show" id="s-setup">
+  <div class="hero">
+    <canvas id="heroMap" width="600" height="600" aria-label="Preview of the match map"></canvas>
+    <div>
+      <h2 style="font-size:32px;margin-bottom:12px">Draft. Plan. Watch.</h2>
+      <p>You manage <b class="tide">Tide</b>. Ban and pick five champions against an AI club, set your tactics, then watch a 5v5 match play out on a three-lane map. You get three coaching calls per match.</p>
+      <p class="mute small">Phase 0 test build. 16 original champions, placeholder art, AI opponent. Matches run about 3 minutes at 1x.</p>
+      <div class="row" style="margin-top:16px"><button class="primary" id="goDraft">Start the draft</button><button id="newOpp">New opponent</button></div>
+    </div>
+  </div>
+  <div class="clubs" id="clubs"></div>
+</section>
+
+<section class="screen" id="s-draft">
+  <div class="turn"><div><span class="small mute" id="phase"></span><br><strong id="turnText"></strong></div><div class="row"><button id="autoDraft">Auto-finish draft</button><span class="timer" id="timer"></span></div></div>
+  <div class="seq" id="seq"></div>
+  <div class="draft">
+    <div class="side"><h3 class="tide">Tide</h3><div class="small mute">Bans</div><div class="bans" id="bans0"></div><div id="picks0"></div></div>
+    <div class="mid">
+      <div class="grid" id="grid"></div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <div class="side"><h3 class="ember" id="oppName2"></h3><div class="small mute">Bans</div><div class="bans" id="bans1"></div><div id="picks1"></div></div>
+  </div>
+</section>
+
+<section class="screen" id="s-tactics">
+  <h2>Lineups and tactics</h2>
+  <p class="mute">Champions start with the player whose role and mastery fit best. Tap one of your players, then another, to swap their champions. Mastery runs 0 to 100 and scales a champion from 0.85x to 1.10x; off-role champions play 10% weaker.</p>
+  <div class="lineups" id="lineups"></div>
+  <div class="tac">
+    <h3>Aggression</h3>
+    <div class="seg" id="aggr"></div>
+    <div class="small mute" id="aggrHelp"></div>
+  </div>
+  <div class="tac">
+    <h3>Focus</h3>
+    <div class="seg" id="focus"></div>
+    <div class="small mute" id="focusHelp"></div>
+  </div>
+  <div class="row"><button class="primary" id="goMatch">Start the match</button><span class="small mute" id="oppTac"></span></div>
+</section>
+
+<section class="screen" id="s-match">
+  <div class="match">
+    <div class="board"><canvas id="map" width="1000" height="1000" aria-label="Live match map"></canvas></div>
+    <div>
+      <div class="score"><div><div class="small tide">Tide</div><div class="k tide" id="k0">0</div><div class="small mute" id="tw0"></div></div><div><div class="clock" id="clock">0:00</div><div class="lead" id="lead"></div></div><div class="r"><div class="small ember" id="oppName3"></div><div class="k ember" id="k1">0</div><div class="small mute" id="tw1"></div></div></div>
+      <div class="ctrl" id="speed"></div>
+      <div class="calls"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Coaching calls</b><span class="small mute" id="callsLeft"></span></div>
+        <div class="row"><button data-call="fight">Group and fight</button><button data-call="objective">Take objective</button><button data-call="retreat">Fall back</button></div></div>
+      <div class="champs" id="crows"></div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-result">
+  <div class="banner" id="banner"></div>
+  <div class="again"><strong>Want another match?</strong><button class="primary" id="again">Yes, new opponent</button><button id="rematch">Rematch this club</button><button id="replay">Watch replay</button></div>
+  <div class="res">
+    <div>
+      <div class="box"><h3>Gold lead</h3><svg id="graph" role="img" aria-label="Gold lead over time"></svg><div class="small mute">Above the line, Tide is ahead.</div></div>
+      <div class="box"><h3>Player standouts</h3><ul class="why" id="stand"></ul></div>
+      <div class="box"><h3>Why it went this way</h3><ul class="why" id="why"></ul></div>
+    </div>
+    <div>
+      <div class="box"><h3>Key moments</h3><div id="moments" class="small"></div></div>
+      <div class="box scroll"><h3>Stats</h3><table id="stats"></table></div>
+    </div>
+  </div>
+</section>
+</div>
+<script>
+/*SIM*/
+</script>
+<script>
+/*UI*/
+</script>
+</body>
+</html>
