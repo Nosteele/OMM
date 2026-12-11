@@ -1,0 +1,18 @@
+# Local Postgres 16 with the schema, the 12,000-player seed and the market migration loaded on first start.
+# Reset: docker compose down -v && docker compose up -d
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: omm
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5432:5432"]
+    volumes:
+      - ../tools/player-gen/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../tools/player-gen/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./db/001_market.sql:/docker-entrypoint-initdb.d/03-market.sql:ro
+      - ./db/test-db.sh:/docker-entrypoint-initdb.d/04-test-db.sh:ro
+      - omm-pg:/var/lib/postgresql/data
+volumes:
+  omm-pg:
