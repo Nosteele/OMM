@@ -22,11 +22,14 @@ public record PlayerDetail(Guid Id, string Handle, string Role, string Archetype
     int PotLow, int PotHigh, Stats Stats, string[] Traits, int Wage, int ContractSeasons, int? Buyout,
     Guid? ClubId, string? ClubName, DateOnly? ClassWeek, bool Retired, Mastery[] Mastery, Move[] History);
 public record Page<T>(int Total, int Offset, int Limit, T[] Items);
-public record ClubInfo(Guid Id, string Name, int Payroll, int WageCap, int RosterLimit, PlayerSummary[] Roster);
+// Lineup: starting five in Top, Jungle, Mid, Carry, Support order (null where the roster has nobody for that role).
+public record ClubInfo(Guid Id, string Name, int Payroll, int WageCap, int RosterLimit, PlayerSummary[] Roster,
+    Guid?[] Lineup, int Wins, int Losses);
 public record ClubListItem(Guid Id, string Name, int RosterSize);
 public record NewClub(string? Name);
 public record SignRequest(Guid PlayerId, int Seasons = 1);
 public record ReleaseRequest(Guid PlayerId);
+public record LineupRequest(Guid[]? PlayerIds);
 public record MarketResult(ClubInfo? Club, string? Error = null, string? Message = null, int Status = 200);
 
 public class FreeAgentQuery
@@ -46,12 +49,12 @@ public class FreeAgentQuery
 
 public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
 {
-    static readonly string[] Roles = ["Top", "Jungle", "Mid", "Carry", "Support"];
-    const string SummaryCols = "p.id, p.handle, p.role, p.archetype, p.age, p.ovr, p.pot_low, p.pot_high, p.wage, p.traits, p.contract_seasons";
+    public static readonly string[] Roles = ["Top", "Jungle", "Mid", "Carry", "Support"];
+    internal const string SummaryCols = "p.id, p.handle, p.role, p.archetype, p.age, p.ovr, p.pot_low, p.pot_high, p.wage, p.traits, p.contract_seasons";
 
     MarketRules R => rules.Value;
 
-    static PlayerSummary ReadSummary(NpgsqlDataReader r, int o = 0) => new(
+    internal static PlayerSummary ReadSummary(NpgsqlDataReader r, int o = 0) => new(
         r.GetGuid(o), r.GetString(o + 1), r.GetString(o + 2), r.GetString(o + 3), r.GetInt16(o + 4), r.GetInt16(o + 5),
         r.GetInt16(o + 6), r.GetInt16(o + 7), r.GetInt32(o + 8), r.GetFieldValue<string[]>(o + 9), r.GetInt16(o + 10));
 
@@ -172,14 +175,16 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
         return await LoadClub(conn, null, id);
     }
 
-    async Task<ClubInfo?> LoadClub(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id)
+    internal async Task<ClubInfo?> LoadClub(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id)
     {
-        string name;
-        await using (var cmd = new NpgsqlCommand("select name from clubs where id = @id", conn, tx))
+        string name; Guid?[] stored;
+        await using (var cmd = new NpgsqlCommand("select name, lineup from clubs where id = @id", conn, tx))
         {
             cmd.Parameters.AddWithValue("id", id);
-            if (await cmd.ExecuteScalarAsync() is not string n) return null;
-            name = n;
+            await using var r = await cmd.ExecuteReaderAsync();
+            if (!await r.ReadAsync()) return null;
+            name = r.GetString(0);
+            stored = r.IsDBNull(1) ? [] : r.GetFieldValue<Guid?[]>(1);
         }
         var roster = new List<PlayerSummary>();
         await using (var cmd = new NpgsqlCommand($@"select {SummaryCols} from players p where p.club_id = @id
@@ -189,10 +194,65 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync()) roster.Add(ReadSummary(r));
         }
-        return new ClubInfo(id, name, roster.Sum(p => p.Wage), R.WageCap, R.RosterLimit, roster.ToArray());
+        int wins = 0, losses = 0;
+        await using (var cmd = new NpgsqlCommand(@"select
+              count(*) filter (where (home_club_id = @id and winner = 0) or (away_club_id = @id and winner = 1)),
+              count(*) filter (where (home_club_id = @id and winner = 1) or (away_club_id = @id and winner = 0))
+            from matches where status = 'done' and (home_club_id = @id or away_club_id = @id)", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("id", id);
+            await using var r = await cmd.ExecuteReaderAsync();
+            await r.ReadAsync(); wins = (int)r.GetInt64(0); losses = (int)r.GetInt64(1);
+        }
+        return new ClubInfo(id, name, roster.Sum(p => p.Wage), R.WageCap, R.RosterLimit, roster.ToArray(),
+            ResolveLineup(stored, roster), wins, losses);
     }
 
-    static MarketResult Fail(int status, string error, string message) => new(null, error, message, status);
+    /// The stored choice for each role if that player is still on the roster in that role, else the best OVR for the role.
+    /// Roster arrives sorted by role then OVR descending.
+    internal static Guid?[] ResolveLineup(Guid?[] stored, IReadOnlyList<PlayerSummary> roster)
+    {
+        var lineup = new Guid?[Roles.Length];
+        for (var i = 0; i < Roles.Length; i++)
+        {
+            var pick = i < stored.Length ? stored[i] : null;
+            lineup[i] = pick is { } g && roster.Any(p => p.Id == g && p.Role == Roles[i]) ? pick
+                : roster.FirstOrDefault(p => p.Role == Roles[i])?.Id;
+        }
+        return lineup;
+    }
+
+    /// Sets the starting five. Any subset of the roster with at most one player per role; unlisted roles fall back to best OVR.
+    public async Task<MarketResult> SetLineup(Guid clubId, Guid[]? playerIds)
+    {
+        playerIds ??= [];
+        if (playerIds.Length > Roles.Length || playerIds.Distinct().Count() != playerIds.Length)
+            return Fail(400, "bad_lineup", "Pick at most one player per role.");
+        await using var conn = await db.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        var club = await LoadClub(conn, tx, clubId);
+        if (club is null) return Fail(404, "club_not_found", "Club not found.");
+        var lineup = new Guid?[Roles.Length];
+        foreach (var pid in playerIds)
+        {
+            var p = club.Roster.FirstOrDefault(x => x.Id == pid);
+            if (p is null) return Fail(409, "not_on_roster", "That player isn't on your roster.");
+            var slot = Array.IndexOf(Roles, p.Role);
+            if (lineup[slot] is not null) return Fail(400, "bad_lineup", $"Two {p.Role} players picked. Pick one per role.");
+            lineup[slot] = pid;
+        }
+        await using (var cmd = new NpgsqlCommand("update clubs set lineup = @l where id = @c", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("c", clubId);
+            cmd.Parameters.Add(new NpgsqlParameter("l", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = lineup });
+            await cmd.ExecuteNonQueryAsync();
+        }
+        club = await LoadClub(conn, tx, clubId);
+        await tx.CommitAsync();
+        return new(club);
+    }
+
+    internal static MarketResult Fail(int status, string error, string message) => new(null, error, message, status);
 
     /// Signs a free agent at their listed wage. One transaction: the club row is locked so roster/cap checks
     /// can't race, and the player row is locked so two clubs can never both get the same player.

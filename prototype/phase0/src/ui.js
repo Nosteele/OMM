@@ -20,7 +20,11 @@ const getPlayed = () => { try { return +(store && store.getItem('omm.played')) |
 const bumpPlayed = () => { try { store && store.setItem('omm.played', String(getPlayed() + 1)); } catch (e) {} };
 function showPlayed() { const n = getPlayed(); $('played').textContent = n ? `Matches played on this device: ${n}` : ''; }
 
-let rng = OMM.makeRng((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+// Embed hook: the app shell sets window.OMM_EMBED = { seed, home: {name, roster}, away: {name, roster}, onResult(r), onAgain() }
+// before this script runs. Rosters use the sim's player shape. With no hook, this is the standalone prototype.
+const EMBED = (typeof window !== 'undefined' && window.OMM_EMBED) || null;
+const MY = EMBED ? EMBED.home.name : 'Tide';
+let rng = OMM.makeRng(EMBED ? EMBED.seed >>> 0 : (Date.now() ^ (Math.random() * 1e9)) >>> 0);
 let rosters, oppClub, draft, sel = null, turnStart = 0, draftTimer = null;
 let tactic = { aggr: 'balanced', focus: 'teamfight' }, oppTactic, S = null, matchSeed = 0, calls = [], replaying = false, speed = 1, paused = false, resultShown = false;
 
@@ -28,6 +32,7 @@ function show(id) { for (const s of document.querySelectorAll('.screen')) s.clas
 
 // ---------- Setup ----------
 function newClubs(keepMine) {
+  if (EMBED) { rosters = [EMBED.home.roster, EMBED.away.roster]; oppClub = EMBED.away.name; for (const id of ['oppName2', 'oppName3']) $(id).textContent = oppClub; return; }
   const used = new Set(keepMine && rosters ? rosters[0].map(p => p.name) : []);
   const mine = keepMine && rosters ? rosters[0] : OMM.makeRoster(rng, used);
   rosters = [mine, OMM.makeRoster(rng, used)];
@@ -40,7 +45,7 @@ function rosterHtml(r, name, cls) {
     <div class="pl"><span class="small mute">${p.role}</span><div><b>${esc(p.name)}</b><div class="stats">${OMM.STATS.map(k => `<span class="${p.stats[k] >= 80 ? 'hi' : ''}" title="${OMM.STAT_NAMES[k]}">${k} ${p.stats[k]}</span>`).join('')}</div><div class="mast">${p.mastery.map(id => glyph(CHAMP[id]) + `<span class="small mute">${CHAMP[id].name} ${p.mast[id]}</span>`).join(' ')}</div></div><span class="ovr">${p.rating}</span></div>`).join('') + `</div>`;
 }
 function renderSetup() {
-  $('clubs').innerHTML = rosterHtml(rosters[0], 'Tide (your club)', '') + rosterHtml(rosters[1], oppClub, 'red');
+  $('clubs').innerHTML = rosterHtml(rosters[0], MY + ' (your club)', '') + rosterHtml(rosters[1], oppClub, 'red');
   showPlayed();
 }
 
@@ -69,7 +74,7 @@ function renderDraft() {
   const done = draft.step >= OMM.DRAFT_ORDER.length;
   const [kind, team] = done ? ['', 0] : OMM.DRAFT_ORDER[draft.step];
   const cnt = { b: [0, 0], p: [0, 0] };
-  $('seq').innerHTML = OMM.DRAFT_ORDER.map(([k, t], i) => `<i class="${i < draft.step ? (k === 'ban' ? 'b' : 'p') + t : ''} ${i === draft.step ? 'now' : ''}" title="${k} ${t ? oppClub : 'Tide'}"></i>`).join('');
+  $('seq').innerHTML = OMM.DRAFT_ORDER.map(([k, t], i) => `<i class="${i < draft.step ? (k === 'ban' ? 'b' : 'p') + t : ''} ${i === draft.step ? 'now' : ''}" title="${k} ${t ? oppClub : MY}"></i>`).join('');
   $('phase').textContent = done ? 'Draft complete' : (draft.step < 4 ? 'Ban phase 1' : draft.step < 10 ? 'Pick phase 1' : draft.step < 12 ? 'Ban phase 2' : 'Pick phase 2');
   $('turnText').innerHTML = done ? 'Locked in' : team === 0 ? `Your ${kind}` : `<span class="ember">${esc(oppClub)}</span> is ${kind === 'ban' ? 'banning' : 'picking'}…`;
   $('timer').textContent = done || team ? '' : '30';
@@ -129,7 +134,7 @@ function renderTactics() {
 }
 let lineup = null, swapSel = null;
 function renderLineups() {
-  $('lineups').innerHTML = [0, 1].map(t => `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : 'Tide'}${t ? '' : ' <span class="small mute" style="font-family:Inter;font-weight:400">tap two players to swap champions</span>'}</h3>` + rosters[t].map((p, i) => {
+  $('lineups').innerHTML = [0, 1].map(t => `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : esc(MY)}${t ? '' : ' <span class="small mute" style="font-family:Inter;font-weight:400">tap two players to swap champions</span>'}</h3>` + rosters[t].map((p, i) => {
     const c = CHAMP[lineup[t][i]];
     const body = `<span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${esc(p.name)}</span>
         ${p.mastery.includes(c.id) ? `<span class="star small" style="color:var(--gold)">★ mastery ${p.mast[c.id]}</span>` : ''}${c.roles.includes(p.role) ? '' : '<span class="warn">off-role</span>'}</div><span class="ovr">${p.rating}</span>`;
@@ -267,12 +272,12 @@ function draw(g, S, a) {
 
 function newMatchState() {
   return OMM.createMatch({ seed: matchSeed, teams: [
-    { name: 'Tide', roster: rosters[0], picks: draft.picks[0], lineup: lineup[0].slice(), tactic: { ...tactic } },
+    { name: MY, roster: rosters[0], picks: draft.picks[0], lineup: lineup[0].slice(), tactic: { ...tactic } },
     { name: oppClub, roster: rosters[1], picks: draft.picks[1], lineup: lineup[1].slice(), tactic: { ...oppTactic } }] });
 }
 function startMatch(isReplay) {
   replaying = !!isReplay;
-  if (!isReplay) { matchSeed = Math.floor(rng() * 2 ** 31); calls = []; }
+  if (!isReplay) { matchSeed = EMBED ? EMBED.seed : Math.floor(rng() * 2 ** 31); calls = []; }
   S = newMatchState(); feedSeen = 0; $('feed').innerHTML = ''; resultShown = false; paused = false; speed = 1; acc = 0;
   renderSpeed(); show('s-match'); updatePanel();
   last = performance.now(); requestAnimationFrame(frame);
@@ -310,7 +315,7 @@ function updatePanel() {
   for (const t of [0, 1]) { $('k' + t).textContent = S.teams[t].kills; $('tw' + t).textContent = `${S.teams[t].towers} tower${S.teams[t].towers === 1 ? '' : 's'}${S.teams[t].wardenStacks ? ' · ' + S.teams[t].wardenStacks + ' Warden' : ''}${S.teams[t].siegeUntil > S.time ? ' · siege' : ''}`; }
   $('clock').textContent = OMM.fmt(S.time);
   let gd = 0; for (const c of S.champs) gd += c.team === 0 ? c.gold : -c.gold;
-  $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${gd > 0 ? 'Tide' : esc(oppClub)} +${(Math.abs(gd) / 1000).toFixed(1)}k gold</span>`;
+  $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${gd > 0 ? esc(MY) : esc(oppClub)} +${(Math.abs(gd) / 1000).toFixed(1)}k gold</span>`;
   const T = S.teams[0];
   $('callsLeft').textContent = replaying ? 'Replay' : T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
   for (const b of document.querySelectorAll('[data-call]')) b.disabled = replaying || S.over || T.callsLeft <= 0 || !!(T.call && T.call.until > S.time);
@@ -350,7 +355,7 @@ function showResult() {
   const win = S.winner === 0;
   const an = OMM.analyze(S, draft.picks);
   $('banner').className = 'banner' + (win ? '' : ' lose');
-  $('banner').innerHTML = `<h1>${win ? 'Victory' : 'Defeat'}</h1><p style="font-size:17px;margin:8px 0 0">${win ? 'Tide' : esc(oppClub)} won in ${OMM.fmt(S.time)}${S.byPoints ? ' on points' : ''}. Kills ${S.teams[0].kills} to ${S.teams[1].kills}, towers ${S.teams[0].towers} to ${S.teams[1].towers}. MVP: <b>${an.mvp.def.name}</b> (${esc(an.mvp.player.name)}, ${an.mvp.kills}/${an.mvp.deaths}/${an.mvp.assists}).</p>`;
+  $('banner').innerHTML = `<h1>${win ? 'Victory' : 'Defeat'}</h1><p style="font-size:17px;margin:8px 0 0">${win ? esc(MY) : esc(oppClub)} won in ${OMM.fmt(S.time)}${S.byPoints ? ' on points' : ''}. Kills ${S.teams[0].kills} to ${S.teams[1].kills}, towers ${S.teams[0].towers} to ${S.teams[1].towers}. MVP: <b>${an.mvp.def.name}</b> (${esc(an.mvp.player.name)}, ${an.mvp.kills}/${an.mvp.deaths}/${an.mvp.assists}).</p>`;
   $('stand').innerHTML = an.standouts.length ? an.standouts.map(r => `<li class="${r.team ? 'ember' : 'tide'}"><span style="color:var(--ink)">${esc(r.text)}</span></li>`).join('') : '<li class="mute">No single stat stood out this match.</li>';
   $('why').innerHTML = an.reasons.map(r => `<li class="${r.team == null ? '' : r.team ? 'ember' : 'tide'}"><span style="color:var(--ink)">${esc(r.text)}</span></li>`).join('');
   const keys = S.events.filter(e => ['fight', 'objective', 'tower', 'end', 'call'].includes(e.type));
@@ -362,6 +367,9 @@ function showResult() {
     S.champs.map(c => `<tr><td class="${c.team ? 'ember' : 'tide'}">${c.def.name}</td><td>${esc(c.player.name)}</td><td>${c.kills}/${c.deaths}/${c.assists}</td><td>${Math.round(c.dmgDealt / 100) / 10}k</td><td>${Math.round(c.healed / 100) / 10}k</td><td>${Math.round(c.gold / 100) / 10}k</td><td>${c.level}</td></tr>`).join('');
   show('s-result');
   drawGraph();
+  if (EMBED && !replaying && EMBED.onResult) EMBED.onResult({ winner: S.winner, kills: [S.teams[0].kills, S.teams[1].kills],
+    towers: [S.teams[0].towers, S.teams[1].towers], durationS: Math.round(S.time), byPoints: !!S.byPoints,
+    mvp: { champion: an.mvp.def.name, player: an.mvp.player.name, team: an.mvp.team } });
 }
 let graphObs = null;
 function drawGraph() {
@@ -383,7 +391,7 @@ function drawGraph() {
 graphObs = new ResizeObserver(() => { if (S && $('s-result').classList.contains('show')) drawGraph(); });
 graphObs.observe($('graph'));
 
-$('again').onclick = () => { newClubs(true); renderSetup(); startDraft(); };
+$('again').onclick = () => { if (EMBED) { EMBED.onAgain && EMBED.onAgain(); return; } newClubs(true); renderSetup(); startDraft(); };
 $('rematch').onclick = () => startDraft();
 $('replay').onclick = () => startMatch(true);
 $('goDraft').onclick = startDraft;
@@ -392,12 +400,22 @@ $('goMatch').onclick = () => startMatch(false);
 
 // ---------- Boot ----------
 newClubs(false); renderSetup();
+if (EMBED) {
+  // One server match per embed: no free rematches or opponent rerolls, and the shell owns the header.
+  document.querySelector('header.top').style.display = 'none';
+  $('rematch').hidden = true; $('newOpp').hidden = true;
+  $('again').textContent = 'Back to the match lobby';
+  for (const el of document.querySelectorAll('h3.tide, .score .tide.small')) if (el.textContent === 'Tide') el.textContent = MY;
+  const hp = document.querySelectorAll('.hero p');
+  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Ban and pick five champions, set your tactics, then watch the match. You get three coaching calls.`;
+  hp[1].textContent = 'Exhibition vs CPU. Your starting five from the Team tab play. Only the first result counts.';
+}
 {
   // Hero preview: a real match, 50 seconds in.
   const r2 = OMM.makeRng(7);
   const d = OMM.newDraft();
   while (d.step < OMM.DRAFT_ORDER.length) OMM.applyDraft(d, OMM.aiChoice(d, OMM.DRAFT_ORDER[d.step][1], rosters, r2));
-  const P = OMM.createMatch({ seed: 99, teams: [{ name: 'Tide', roster: rosters[0], picks: d.picks[0], tactic: { aggr: 'balanced', focus: 'teamfight' } }, { name: oppClub, roster: rosters[1], picks: d.picks[1], tactic: { aggr: 'aggressive', focus: 'teamfight' } }] });
+  const P = OMM.createMatch({ seed: 99, teams: [{ name: MY, roster: rosters[0], picks: d.picks[0], tactic: { aggr: 'balanced', focus: 'teamfight' } }, { name: oppClub, roster: rosters[1], picks: d.picks[1], tactic: { aggr: 'aggressive', focus: 'teamfight' } }] });
   OMM.runToEnd(P, 52);
   const hc = $('heroMap'); const g = hc.getContext('2d'); g.scale(0.6, 0.6); draw(g, P, 1);
 }
