@@ -1,11 +1,21 @@
 // Builds wwwroot/match.html: the Phase 0 match page (prototype/phase0/src) plus a bridge that reads the match the
 // app shell created (window.parent.OMM_MATCH, same origin) and hands it to ui.js as window.OMM_EMBED.
+// Watch mode (window.parent.OMM_WATCH = { input, onBack }): replays a league match the server already simmed. The input
+// is exactly what the server gave createMatch, so the replay plays out to the same result. ui.js is not changed:
+// a small script after it fills in the draft, lineups and tactics and starts the match as a replay.
 // Run after any change to prototype/phase0/src:  node build-match.js
 const fs = require('fs'), path = require('path');
 const src = path.join(__dirname, '..', 'prototype', 'phase0', 'src');
 const read = f => fs.readFileSync(path.join(src, f), 'utf8');
 const bridge = `
 (function () {
+  var W = null; try { W = window.parent !== window && window.parent.OMM_WATCH; } catch (e) {}
+  if (W && W.input) {
+    var t = W.input.teams;
+    window.OMM_EMBED = { seed: W.input.seed, home: { name: t[0].name, roster: t[0].roster }, away: { name: t[1].name, roster: t[1].roster },
+      onResult: function () {}, onAgain: function () { W.onBack && W.onBack(); } };
+    return;
+  }
   var M = null; try { M = window.parent !== window && window.parent.OMM_MATCH; } catch (e) {}
   if (!M) return;
   // The player DB still uses placeholder champion ids (champ_<role>_<n>). Until it carries the sim's ids,
@@ -35,10 +45,28 @@ const bridge = `
   };
 })();
 `;
+const watch = `
+(function () {
+  var W = null; try { W = window.parent !== window && window.parent.OMM_WATCH; } catch (e) {}
+  if (!W || !W.input) return;
+  var t = W.input.teams;
+  // Same champion-to-player assignment createMatch makes when no lineup is given.
+  function assign(team) { var champs = team.picks.map(function (id) { return OMM.CHAMP[id]; });
+    var a = OMM.bestAssignment(champs, team.roster); return team.roster.map(function (_, i) { return team.picks[a[i]]; }); }
+  draft = { bans: [[], []], picks: [t[0].picks.slice(), t[1].picks.slice()], step: OMM.DRAFT_ORDER.length };
+  lineup = [assign(t[0]), assign(t[1])];
+  tactic = Object.assign({}, t[0].tactic); oppTactic = Object.assign({}, t[1].tactic);
+  matchSeed = W.input.seed; calls = [];
+  var hide = ['rematch', 'newOpp', 'replay']; hide.forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
+  var again = document.getElementById('again'); if (again) again.textContent = 'Back to the league';
+  startMatch(true);
+})();
+`;
 const out = read('page.html')
   .replace('<title>OMM match prototype</title>', '<title>OMM match</title>')
   .replace('/*SPR*/', () => read('sprites.js'))
   .replace('/*SIM*/', () => read('sim.js') + '\n' + bridge)
-  .replace('/*UI*/', () => read('ui.js'));
+  // ui.js is one block ({ ... }), so its lets are block-scoped: the watch script has to run inside that block.
+  .replace('/*UI*/', () => { const ui = read('ui.js').trimEnd(); return ui.startsWith('{') && ui.endsWith('}') ? ui.slice(0, -1) + watch + '}' : ui + '\n' + watch; });
 fs.writeFileSync(path.join(__dirname, 'src', 'Omm.Api', 'wwwroot', 'match.html'), out);
 console.log('built wwwroot/match.html', out.length);

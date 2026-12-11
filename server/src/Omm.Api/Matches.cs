@@ -98,7 +98,7 @@ public class Matches(NpgsqlDataSource db, Market market)
     }
 
     /// Players in the given order (role order), with stats and mastery. No hidden values.
-    static async Task<MatchPlayer[]> Players(NpgsqlConnection conn, Guid[] ids)
+    internal static async Task<MatchPlayer[]> Players(NpgsqlConnection conn, Guid[] ids)
     {
         var byId = new Dictionary<Guid, MatchPlayer>();
         await using (var cmd = new NpgsqlCommand(@"select id, handle, role, ovr, mec, lan, tf, mac, con, com from players where id = any(@ids)", conn))

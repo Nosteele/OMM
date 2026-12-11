@@ -23,6 +23,10 @@ if ! command -v dotnet >/dev/null 2>&1; then
   echo ".NET 8 SDK not found. Install it from https://dotnet.microsoft.com/download/dotnet/8.0"; pause_exit 1
 fi
 
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js not found (the server uses it to sim league matches). Install it from https://nodejs.org"; pause_exit 1
+fi
+
 if [ "$1" = "--reset" ]; then
   echo "Resetting the database..."
   $COMPOSE down -v
@@ -38,6 +42,12 @@ for i in $(seq 1 120); do
 done
 if [ -z "$READY" ]; then echo "The database did not come up. See: $COMPOSE logs db"; pause_exit 1; fi
 echo "Database ready."
+
+# Bring an older database up to date (safe to run every time).
+for DB in omm omm_test; do
+  $COMPOSE exec -T db psql -q -U postgres -d $DB -c "set client_min_messages = warning" \
+    -f /docker-entrypoint-initdb.d/04-matches.sql -f /docker-entrypoint-initdb.d/05-league.sql >/dev/null 2>&1
+done
 
 ( sleep 8; open "http://localhost:5080" 2>/dev/null || xdg-open "http://localhost:5080" >/dev/null 2>&1 ) &
 echo "Starting the OMM API on http://localhost:5080 (Ctrl+C to stop)..."

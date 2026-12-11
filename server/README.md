@@ -1,11 +1,13 @@
 # OMM server (dev)
 
-ASP.NET Core 8 API over the shared Postgres player database, plus a phone-sized browser test app with three
-tabs: **Team** (your club, starting five, bench, record), **Free agents** (the market) and **Match** (play vs CPU). The app (Unity, later) will call the same API; it never touches the database.
+ASP.NET Core 8 API over the shared Postgres player database, plus a phone-sized browser test app with four
+tabs: **Team** (your club, starting five, bench, record), **Free agents** (the market), **League** (the weekly ladder)
+and **Match** (play vs CPU). The app (Unity, later) will call the same API; it never touches the database.
 
 ## Run it
 
-Needs the .NET 8 SDK and Podman Desktop, Docker, or a local Postgres 16.
+Needs the .NET 8 SDK, Node.js 18+ (the server sims league matches with the app's own `sim.js`), and Podman Desktop,
+Docker, or a local Postgres 16.
 
 **Easiest:** double-click `start-omm.bat` (Windows) or `start-omm.command` (Mac) in the repo root. It starts
 Postgres with Podman or Docker, waits for the seed to load, runs the API and opens the browser. Pass `--reset`
@@ -20,11 +22,11 @@ dotnet run --project src/Omm.Api     # http://localhost:5080
 ```
 
 Open http://localhost:5080, tap **+ Club** to make a test club, sign one player per role on **Free agents**,
-then play on **Match**. An existing database needs `psql -d omm -f db/002_matches.sql` (and the same on `omm_test`).
+then play on **Match**. An existing database needs `psql -d omm -f db/002_matches.sql -f db/003_league.sql` (and the same on `omm_test`).
 First start of the database takes ~30 seconds while the seed loads.
 
 Without Docker: create a database `omm`, then
-`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql`,
+`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql -f db/003_league.sql`,
 and set `ConnectionStrings__Omm` if your login differs from `appsettings.json`.
 
 ## Tests
@@ -36,7 +38,9 @@ dotnet test    # uses OMM_TEST_DB, default Host=localhost;Database=omm_test;User
 The compose file creates `omm_test` as a copy of the seeded database. Tests sign and release real rows,
 so never point them at a database you care about. They cover: hidden values never leave the API, filters
 and sorting, sign/release round trip, four clubs racing for one player (exactly one wins), roster limit,
-wage cap, and bad input.
+affordability (no wage cap), bad input, the ladder rules (pyramid, round robin, pot draw, tie-breaks, DST-safe kickoffs)
+and one full ladder run: draw, lineup lock, 7 rounds simmed on the server, playoffs, rollover with promotion and
+relegation, a mid-week takeover, and the Season break. The test classes run one at a time; the ladder run takes about a minute.
 
 ## API
 
@@ -45,16 +49,59 @@ wage cap, and bad input.
 | GET | `/api/free-agents` | `role, q, minOvr, minPot, maxAge, maxWage, champion, sort=ovr\|pot\|age\|wage\|handle, dir, limit (≤100), offset` |
 | GET | `/api/players/{id}` | Public card: stats, traits, champion pool, contract, history |
 | GET | `/api/champions?role=` | Champion ids present in the pool |
-| GET | `/api/rules` | Roster limit, wage cap, max contract length |
+| GET | `/api/rules` | Roster limit, starting balance, max contract length |
 | GET/POST | `/api/clubs` | List / create (`{name}`) |
-| GET | `/api/clubs/{id}` | Roster, payroll, cap |
-| POST | `/api/clubs/{id}/signings` | `{playerId, seasons}` → 409 `taken`, `roster_full`, `over_cap`, `already_yours`, `retired` |
+| GET | `/api/clubs/{id}` | Roster, payroll (Season wages), balance. Marks the manager as seen (dormancy) |
+| POST | `/api/clubs/{id}/signings` | `{playerId, seasons}` → 409 `taken`, `roster_full`, `cant_afford`, `in_the_red`, `already_yours`, `retired` |
 | POST | `/api/clubs/{id}/releases` | `{playerId}` → back to free agency |
 | PUT | `/api/clubs/{id}/lineup` | `{playerIds}`: at most one per role; unlisted roles use the best OVR. Club responses carry `lineup` (Top→Support), `wins`, `losses` |
 | POST | `/api/clubs/{id}/matches` | `{mode:"cpu"}` → seed, home five, CPU five (one per role, near your starters' OVR). 409 `lineup_incomplete`; `pvp` → 501 for now |
 | GET | `/api/matches/{id}` | Match setup |
 | POST | `/api/clubs/{id}/matches/{matchId}/result` | `{winner(0 home/1 away), homeKills, awayKills, homeTowers, awayTowers, durationS}`, once → 409 `already_reported` |
 | GET | `/api/clubs/{id}/matches?limit=` | Finished matches, newest first, from the club's side |
+| GET | `/api/ladder` | Current Split and each tier's leagues, managers and CPU seats |
+| GET | `/api/clubs/{id}/league` | The club's league this week: table with zones, all fixtures, next kickoff and lock time, balance, game plan, `revealed` |
+| POST | `/api/clubs/{id}/league/reveal` | Marks this week's draw as seen (the app plays the reveal first) |
+| PUT | `/api/clubs/{id}/game-plan` | `{aggr: safe\|balanced\|aggressive, focus: objectives\|teamfight\|split}` → 409 `locked` within 10 min of a kickoff |
+| GET | `/api/clubs/{id}/history` | Finished Splits (tier, place, move, coins) and recent coin ledger |
+| GET | `/api/leagues/{id}` | Any league: seats, table, fixtures |
+| GET | `/api/fixtures/{id}` | One fixture plus `input`, the exact sim input, for replays |
+| GET/POST | `/api/dev/clock` | Dev only. `{advanceMinutes}` or `{to}` moves the league clock and runs everything that falls due |
+| POST | `/api/dev/league/reset?benchExisting=` | Dev only. Wipes the ladder; `benchExisting=true` makes every existing club dormant |
+
+`PUT /lineup` also answers 409 `locked` in the 10 minutes before one of the club's league kickoffs.
+
+## League ladder
+
+Design: weekly Splits inside four-week Seasons ([design doc](https://claude.ai/artifact/QZHeWF24i6rs4aAxbnhfT6)).
+
+- **Clock.** One league clock (`League:TimeZone`, default America/New_York). A Split runs Monday to Sunday: 7 regular
+  rounds at 12:00 and 20:00 Monday to Wednesday plus Thursday 20:00, semifinals (best of 3) Saturday 20:00, final
+  (best of 5) and third place Sunday 20:00, rollover Sunday 23:00. `LeagueTicker` runs due steps every 30 s; each step is
+  idempotent and holds a Postgres advisory lock. If the server was off for whole weeks it skips ahead instead of replaying them.
+- **Pyramid.** Apex 1 league, Premier 2, Elite 4, Pro 8, Challenger 16, Contender 32, Open as many as needed, 8 clubs each.
+  Built top down from the active clubs; the lowest active tier acts as Open. CPU house clubs (five public players near
+  the tier's strength, never signed) fill empty seats and never take a promotion.
+- **The draw.** Each tier is ranked (tier, last finish, strength) and split into 8 pots; each league takes one club from
+  each pot. The draw is sealed until the manager opens the League tab, which plays the reveal.
+- **Matches.** At kickoff the server sims every due fixture with `sim/runner.js` (a pool of Node processes running
+  `prototype/phase0/src/sim.js`): both drafts by the draft AI from the seed, each side's saved five and game plan
+  (best OVR fills gaps; a role with nobody gets a trialist 10 OVR below the team average). The fixture stores the exact
+  sim input, and the app's replay of it reproduces the server's result (covered by a test).
+- **Rollover.** Places 1-4 from the playoffs, 5-8 from the table. The champion goes up (the best-placed human if a CPU won);
+  7th and 8th of the table go down, except a club promoted last week (the next human above goes instead). At the Season
+  break Apex and Premier send 5th-8th down and Premier and Elite send both finalists up.
+- **Money, no wage cap.** New clubs start with 10,000 coins. Income: coins per win, Split payout by place, tier income,
+  promotion bonus, a half-income parachute on relegation. Wages are paid a quarter of the Season wage each Split.
+  A signing must leave the bank able to cover the whole wage bill for the rest of the Season (`cant_afford`); a club
+  below zero can't sign (`in_the_red`). Every coin is in `club_ledger`.
+- **Season break** (end of week 4): players age a year and grow or decline (growth curve from `stat-gen/growth.py`,
+  stats shift together so OVR moves by the same amount), contracts lose a Season and expired players become free agents,
+  veterans may retire, and free agents' asking wages follow their new OVR.
+- **Managers.** A club created Monday to Wednesday takes over a CPU seat in the bottom tier, keeping its results so far;
+  later it joins Monday's draw. A club not opened for 14 days goes dormant at rollover and comes back two tiers lower.
+
+In Development the League tab has a dev clock (+1 hour, +12 hours, +1 day, +1 week) to play a week out in a minute.
 
 ## Match tab
 
@@ -69,12 +116,15 @@ creation (the `matches` table already holds both) and run the deterministic sim 
 ## Rules enforced by the server
 
 - Nothing from `player_hidden` (true potential, dev rate, temperament, band) is ever selected for a response.
-- A signing is one transaction: the club row is locked for the roster/cap check, the player row is locked
+- A signing is one transaction: the club row is locked for the roster/money check, the player row is locked
   for ownership, so two clubs can never get the same player.
-- Roster limit 8, wage cap 8,000 coins/season, contracts 1–3 seasons (`Market` section of `appsettings.json`).
+- Roster limit 8, no wage cap (signings must be affordable from the club's balance), contracts 1–3 Seasons
+  (`Market` section of `appsettings.json`).
 - Players sign instantly at their listed wage. Offers, the interest meter and the 2-hour bid window come later.
 
 ## Not yet
 
 - **No accounts.** Any caller can act for any club. Club endpoints must sit behind auth (Sign in with Apple/Google) before this is exposed anywhere public.
-- Release cooldown (no-return window), divisions-scaled cap, buyouts, trades.
+- Release cooldown (no-return window), buyouts, trades.
+- League follow-ups: rookie class at the Season break (the generator is Python, not wired in yet), the re-sign window
+  before contracts expire, push notifications, and economy tuning (money currently grows fast at the top).

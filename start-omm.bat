@@ -36,6 +36,12 @@ if errorlevel 1 (
   goto :fail
 )
 
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Node.js not found ^(the server uses it to sim league matches^). Install it from https://nodejs.org
+  goto :fail
+)
+
 if /i "%~1"=="--reset" (
   echo Resetting the database...
   %COMPOSE% down -v
@@ -63,6 +69,8 @@ goto :wait
 
 :ready
 echo Database ready.
+rem Bring an older database up to date ^(safe to run every time^).
+for %%D in (omm omm_test) do %COMPOSE% exec -T db psql -q -U postgres -d %%D -c "set client_min_messages = warning" -f /docker-entrypoint-initdb.d/04-matches.sql -f /docker-entrypoint-initdb.d/05-league.sql >nul 2>nul
 start "" cmd /c "timeout /t 8 /nobreak >nul & start http://localhost:5080"
 echo Starting the OMM API on http://localhost:5080 ^(Ctrl+C to stop^)...
 dotnet run --project src/Omm.Api

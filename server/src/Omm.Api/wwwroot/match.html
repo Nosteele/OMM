@@ -1490,6 +1490,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else 
 
 
 (function () {
+  var W = null; try { W = window.parent !== window && window.parent.OMM_WATCH; } catch (e) {}
+  if (W && W.input) {
+    var t = W.input.teams;
+    window.OMM_EMBED = { seed: W.input.seed, home: { name: t[0].name, roster: t[0].roster }, away: { name: t[1].name, roster: t[1].roster },
+      onResult: function () {}, onAgain: function () { W.onBack && W.onBack(); } };
+    return;
+  }
   var M = null; try { M = window.parent !== window && window.parent.OMM_MATCH; } catch (e) {}
   if (!M) return;
   // The player DB still uses placeholder champion ids (champ_<role>_<n>). Until it carries the sim's ids,
@@ -1982,8 +1989,23 @@ if (EMBED) {
   OMM.runToEnd(P, 52);
   const hc = $('heroMap'); const g = hc.getContext('2d'); g.scale(0.6, 0.6); draw(g, P, 1);
 }
-}
 
+(function () {
+  var W = null; try { W = window.parent !== window && window.parent.OMM_WATCH; } catch (e) {}
+  if (!W || !W.input) return;
+  var t = W.input.teams;
+  // Same champion-to-player assignment createMatch makes when no lineup is given.
+  function assign(team) { var champs = team.picks.map(function (id) { return OMM.CHAMP[id]; });
+    var a = OMM.bestAssignment(champs, team.roster); return team.roster.map(function (_, i) { return team.picks[a[i]]; }); }
+  draft = { bans: [[], []], picks: [t[0].picks.slice(), t[1].picks.slice()], step: OMM.DRAFT_ORDER.length };
+  lineup = [assign(t[0]), assign(t[1])];
+  tactic = Object.assign({}, t[0].tactic); oppTactic = Object.assign({}, t[1].tactic);
+  matchSeed = W.input.seed; calls = [];
+  var hide = ['rematch', 'newOpp', 'replay']; hide.forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
+  var again = document.getElementById('again'); if (again) again.textContent = 'Back to the league';
+  startMatch(true);
+})();
+}
 </script>
 </body>
 </html>

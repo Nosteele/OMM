@@ -8,7 +8,7 @@ namespace Omm.Api;
 public class MarketRules
 {
     public int RosterLimit { get; set; } = 8;      // 5 starters + 3 subs (game plan)
-    public int WageCap { get; set; } = 8000;       // coins per season; flat until divisions exist
+    public int StartingBalance { get; set; } = 10000;   // coins a new club starts with (there is no wage cap: clubs spend what they have)
     public int MaxContractSeasons { get; set; } = 3;
 }
 
@@ -23,7 +23,8 @@ public record PlayerDetail(Guid Id, string Handle, string Role, string Archetype
     Guid? ClubId, string? ClubName, DateOnly? ClassWeek, bool Retired, Mastery[] Mastery, Move[] History);
 public record Page<T>(int Total, int Offset, int Limit, T[] Items);
 // Lineup: starting five in Top, Jungle, Mid, Carry, Support order (null where the roster has nobody for that role).
-public record ClubInfo(Guid Id, string Name, int Payroll, int WageCap, int RosterLimit, PlayerSummary[] Roster,
+// Balance: coins in the bank. Payroll: total Season wages. Wages are paid a quarter at each Split rollover.
+public record ClubInfo(Guid Id, string Name, int Payroll, int Balance, int RosterLimit, PlayerSummary[] Roster,
     Guid?[] Lineup, int Wins, int Losses);
 public record ClubListItem(Guid Id, string Name, int RosterSize);
 public record NewClub(string? Name);
@@ -163,8 +164,9 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
 
     public async Task<ClubInfo?> CreateClub(string name)
     {
-        await using var cmd = db.CreateCommand("insert into clubs (name) values (@n) on conflict (name) do nothing returning id");
+        await using var cmd = db.CreateCommand("insert into clubs (name, balance) values (@n, @b) on conflict (name) do nothing returning id");
         cmd.Parameters.AddWithValue("n", name);
+        cmd.Parameters.AddWithValue("b", R.StartingBalance);
         var id = await cmd.ExecuteScalarAsync();
         return id is Guid g ? await Club(g) : null;
     }
@@ -177,14 +179,15 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
 
     internal async Task<ClubInfo?> LoadClub(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid id)
     {
-        string name; Guid?[] stored;
-        await using (var cmd = new NpgsqlCommand("select name, lineup from clubs where id = @id", conn, tx))
+        string name; Guid?[] stored; int balance;
+        await using (var cmd = new NpgsqlCommand("select name, lineup, balance from clubs where id = @id", conn, tx))
         {
             cmd.Parameters.AddWithValue("id", id);
             await using var r = await cmd.ExecuteReaderAsync();
             if (!await r.ReadAsync()) return null;
             name = r.GetString(0);
             stored = r.IsDBNull(1) ? [] : r.GetFieldValue<Guid?[]>(1);
+            balance = r.GetInt32(2);
         }
         var roster = new List<PlayerSummary>();
         await using (var cmd = new NpgsqlCommand($@"select {SummaryCols} from players p where p.club_id = @id
@@ -204,7 +207,7 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
             await using var r = await cmd.ExecuteReaderAsync();
             await r.ReadAsync(); wins = (int)r.GetInt64(0); losses = (int)r.GetInt64(1);
         }
-        return new ClubInfo(id, name, roster.Sum(p => p.Wage), R.WageCap, R.RosterLimit, roster.ToArray(),
+        return new ClubInfo(id, name, roster.Sum(p => p.Wage), balance, R.RosterLimit, roster.ToArray(),
             ResolveLineup(stored, roster), wins, losses);
     }
 
@@ -254,7 +257,7 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
 
     internal static MarketResult Fail(int status, string error, string message) => new(null, error, message, status);
 
-    /// Signs a free agent at their listed wage. One transaction: the club row is locked so roster/cap checks
+    /// Signs a free agent at their listed wage. One transaction: the club row is locked so roster/money checks
     /// can't race, and the player row is locked so two clubs can never both get the same player.
     public async Task<MarketResult> Sign(Guid clubId, Guid playerId, int seasons)
     {
@@ -291,8 +294,21 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
         if (owner == clubId) return Fail(409, "already_yours", $"{handle} is already on your roster.");
         if (owner is not null) return Fail(409, "taken", $"{handle} was just signed by another club.");
         if (count >= R.RosterLimit) return Fail(409, "roster_full", $"Your roster is full ({R.RosterLimit}). Release someone first.");
-        if (payroll + wage > R.WageCap)
-            return Fail(409, "over_cap", $"Signing {handle} would put payroll at {payroll + wage}, over the {R.WageCap} cap.");
+        // No wage cap. The bank has to cover the whole wage bill (with this player) for the rest of the current Season.
+        int balance, splitsLeft;
+        await using (var cmd = new NpgsqlCommand(@"select c.balance,
+                coalesce((select case when s.state = 'closed' then 4 else 5 - s.week end from splits s order by s.starts_at desc, s.id desc limit 1), 4)
+            from clubs c where c.id = @c", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("c", clubId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            await r.ReadAsync(); balance = r.GetInt32(0); splitsLeft = r.GetInt32(1);
+        }
+        if (balance < 0)
+            return Fail(409, "in_the_red", $"Your balance is {balance}. Get back above zero before signing anyone.");
+        var due = (int)Math.Ceiling((payroll + wage) * splitsLeft / 4.0);
+        if (due > balance)
+            return Fail(409, "cant_afford", $"Signing {handle} means {due} in wages for the rest of the Season; you have {balance}.");
 
         await using (var cmd = new NpgsqlCommand(@"update players set club_id = @c, contract_seasons = @s, updated_at = now() where id = @p;
             insert into player_moves (player_id, club_id, kind, wage, seasons) values (@p, @c, 'sign', @w, @s);", conn, tx))
