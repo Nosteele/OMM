@@ -24,6 +24,8 @@ public class DraftCatalog
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public IReadOnlyDictionary<string, DraftChampion> Champions { get; }
     public DraftLimits Limits { get; }
+    /// Sim item ids (for checking reported stat lines).
+    public IReadOnlySet<string> Items { get; }
 
     public DraftCatalog(IWebHostEnvironment env) : this(Path.Combine(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"), "champions.json")) { }
 
@@ -32,6 +34,7 @@ public class DraftCatalog
         var root = JsonNode.Parse(File.ReadAllText(path))!;
         Champions = root["champions"]!.Deserialize<DraftChampion[]>(Json)!.ToDictionary(c => c.Id);
         Limits = root["limits"]!.Deserialize<DraftLimits>(Json)!;
+        Items = (root["items"]?.AsArray() ?? []).Select(i => i!["id"]!.GetValue<string>()).ToHashSet();
     }
 
     public static DraftPlan Empty() => new(1, [.. Market.Roles], Market.Roles.ToDictionary(r => r, _ => Array.Empty<string>()), [], [], true);

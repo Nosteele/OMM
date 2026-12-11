@@ -377,5 +377,97 @@
    1
   ]
  ],
- "hasBans": true
+ "hasBans": true,
+ "items": [
+  {
+   "id": "shortblade",
+   "name": "Tin Shortblade",
+   "tier": 1
+  },
+  {
+   "id": "acorn",
+   "name": "Ruby Acorn",
+   "tier": 1
+  },
+  {
+   "id": "pebble",
+   "name": "Glow Pebble",
+   "tier": 1
+  },
+  {
+   "id": "vest",
+   "name": "Quilted Vest",
+   "tier": 1
+  },
+  {
+   "id": "feather",
+   "name": "Wind Feather",
+   "tier": 1
+  },
+  {
+   "id": "sandals",
+   "name": "Worn Sandals",
+   "tier": 1
+  },
+  {
+   "id": "galeboots",
+   "name": "Galeweave Boots",
+   "tier": 2
+  },
+  {
+   "id": "ironshod",
+   "name": "Ironshod Treads",
+   "tier": 2
+  },
+  {
+   "id": "bastion",
+   "name": "Harbor Bastion",
+   "tier": 2
+  },
+  {
+   "id": "cleaver",
+   "name": "Lantern Cleaver",
+   "tier": 2
+  },
+  {
+   "id": "dirk",
+   "name": "Nightglass Dirk",
+   "tier": 2
+  },
+  {
+   "id": "codex",
+   "name": "Inkstone Codex",
+   "tier": 2
+  },
+  {
+   "id": "bow",
+   "name": "Clockspring Bow",
+   "tier": 2
+  },
+  {
+   "id": "censer",
+   "name": "Hive Censer",
+   "tier": 2
+  },
+  {
+   "id": "heart",
+   "name": "Colossus Heart",
+   "tier": 3
+  },
+  {
+   "id": "orb",
+   "name": "Starfall Orb",
+   "tier": 3
+  },
+  {
+   "id": "tempest",
+   "name": "Tempest String",
+   "tier": 3
+  },
+  {
+   "id": "ember",
+   "name": "Ember Edge",
+   "tier": 3
+  }
+ ]
 }

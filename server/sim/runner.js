@@ -4,11 +4,15 @@
 //
 // Job:    { id, seed, home: { name, players: [MatchPlayer], plan: { aggr, focus }, draft: DraftPlan|null }, away: { ... } }
 //         `draft` is the club's saved draft plan (see normalizePlan in sim.js); null or empty = the draft AI picks.
-// Answer: { id, ok: true, winner, homeKills, awayKills, homeTowers, awayTowers, durationS, simVersion, input }
+// Answer: { id, ok: true, winner, homeKills, awayKills, homeTowers, awayTowers, durationS, simVersion, lines, input }
 //         { id, ok: false, error }
 // `input` is the replay record: what createMatch was given (sim rosters, picks, tactics, seed), plus `simVersion`
 // (which sim played it, see version.js) and `result` (the outcome and its fingerprint, which a replay checks itself
 // against before it plays). Store it as is.
+// `lines` is one stat line per player (both sides): { playerId, team, champion, kills, deaths, assists, cs, gold, damage,
+// healed, level, items }. The API records them for player profiles.
+// Replay job: { id, replay: input } re-runs a stored `input` with this sim and answers the same shape (the API uses it to
+// backfill player lines for league matches played before lines were recorded, and keeps them only if the result matches).
 'use strict';
 const path = require('path');
 const readline = require('readline');
@@ -46,7 +50,21 @@ function plan(p) {
   return { aggr: AGGR.includes(p && p.aggr) ? p.aggr : 'balanced', focus: FOCUS.includes(p && p.focus) ? p.focus : 'teamfight' };
 }
 
+function lines(S) {
+  return S.champs.map(u => ({ playerId: u.player.id, team: u.team, champion: u.def.id, kills: u.kills, deaths: u.deaths,
+    assists: u.assists, cs: u.cs, gold: Math.round(u.gold), damage: Math.round(u.dmgDealt), healed: Math.round(u.healed),
+    level: u.level, items: u.items.slice() }));
+}
+
+function replay(input) {
+  const S = OMM.createMatch(JSON.parse(JSON.stringify(input)));
+  OMM.runToEnd(S);
+  return { winner: S.winner, homeKills: S.teams[0].kills, awayKills: S.teams[1].kills, homeTowers: S.teams[0].towers,
+    awayTowers: S.teams[1].towers, durationS: Math.max(1, Math.round(S.time)), lines: lines(S), input };
+}
+
 function run(job) {
+  if (job.replay) return replay(job.replay);
   const rosters = [job.home.players.map(toSim), job.away.players.map(toSim)];
   // Both drafts are made by the draft AI from a stream derived from the seed, so the job is fully deterministic.
   // A side with a draft plan follows it; whatever the plan leaves open (lists used up) goes to the AI.
@@ -76,7 +94,7 @@ function run(job) {
   input.result = { winner: S.winner, kills: [S.teams[0].kills, S.teams[1].kills], towers: [S.teams[0].towers, S.teams[1].towers],
     durationS, check: OMM.fingerprint(S) };
   return { winner: S.winner, homeKills: S.teams[0].kills, awayKills: S.teams[1].kills, homeTowers: S.teams[0].towers,
-    awayTowers: S.teams[1].towers, durationS, simVersion: SIM_VERSION, input };
+    awayTowers: S.teams[1].towers, durationS, simVersion: SIM_VERSION, lines: lines(S), input };
 }
 
 const rl = readline.createInterface({ input: process.stdin });

@@ -10,10 +10,11 @@ public record MatchSetup(Guid Id, string Mode, int Seed, string Status, MatchSid
 public record MatchSummary(Guid Id, string Mode, string Opponent, string Status, string? Result,
     int? Kills, int? OppKills, int? DurationS, DateTime CreatedAt);
 public record NewMatch(string? Mode);
-public record MatchReport(int Winner, int HomeKills, int AwayKills, int HomeTowers, int AwayTowers, int DurationS);
+/// Players: optional stat line per home starter (team ignored, champion = sim id), recorded on their profiles.
+public record MatchReport(int Winner, int HomeKills, int AwayKills, int HomeTowers, int AwayTowers, int DurationS, PlayerLine[]? Players = null);
 public record MatchResult<T>(T? Value, string? Error = null, string? Message = null, int Status = 200);
 
-public class Matches(NpgsqlDataSource db, Market market)
+public class Matches(NpgsqlDataSource db, Market market, DraftCatalog catalog)
 {
     static readonly string[] CpuNames = ["Harbor Lynx", "Static Owls", "Iron Pines", "Velvet Ruin", "Crater Kings",
         "Paper Tigers", "Low Orbit", "Glass Cannons", "Salt Mile", "North Lantern"];
@@ -134,9 +135,20 @@ public class Matches(NpgsqlDataSource db, Market market)
             || new[] { rep.HomeKills, rep.AwayKills, rep.HomeTowers, rep.AwayTowers }.Any(v => v is < 0 or > 999))
             return Fail<MatchSummary>(400, "bad_result", "That result doesn't look valid.");
         await using var conn = await db.OpenConnectionAsync();
-        await using (var cmd = new NpgsqlCommand(@"update matches set status = 'done', winner = @w, home_kills = @hk, away_kills = @ak,
+        Guid[]? homeLineup = null;
+        await using (var cmd = new NpgsqlCommand("select home_lineup from matches where id = @id and home_club_id = @c", conn))
+        {
+            cmd.Parameters.AddWithValue("id", matchId);
+            cmd.Parameters.AddWithValue("c", clubId);
+            if (await cmd.ExecuteScalarAsync() is Guid[] h) homeLineup = h;
+        }
+        if (homeLineup is not null && rep.Players is not null && LinesProblem(rep, homeLineup) is { } why)
+            return Fail<MatchSummary>(400, "bad_lines", why);
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand(@"update matches m set status = 'done', winner = @w, home_kills = @hk, away_kills = @ak,
                 home_towers = @ht, away_towers = @at, duration_s = @d, finished_at = now()
-            where id = @id and home_club_id = @c and mode = 'cpu' and status = 'pending' returning id", conn))
+            where id = @id and home_club_id = @c and mode = 'cpu' and status = 'pending'
+            returning m.finished_at, m.away_name, (select name from clubs where id = m.home_club_id)", conn, tx))
         {
             cmd.Parameters.AddWithValue("id", matchId);
             cmd.Parameters.AddWithValue("c", clubId);
@@ -146,7 +158,14 @@ public class Matches(NpgsqlDataSource db, Market market)
             cmd.Parameters.AddWithValue("ht", (short)rep.HomeTowers);
             cmd.Parameters.AddWithValue("at", (short)rep.AwayTowers);
             cmd.Parameters.AddWithValue("d", rep.DurationS);
-            if (await cmd.ExecuteScalarAsync() is null)
+            DateTime? finished = null; string awayName = "", homeName = "";
+            await using (var r = await cmd.ExecuteReaderAsync())
+                if (await r.ReadAsync()) { finished = r.GetDateTime(0); awayName = r.GetString(1); homeName = r.GetString(2); }
+            if (finished is { } at && rep.Players is { Length: > 0 })
+                await PlayerStats.Record(conn, tx, null, matchId, "friendly", await PlayerStats.CurrentSplit(conn, tx),
+                    [new(clubId, homeName), new(null, awayName)], rep.Winner, rep.DurationS, at, rep.Players.Select(l => l with { Team = 0 }));
+            await tx.CommitAsync();
+            if (finished is null)
             {
                 var exists = await Get(conn, matchId);
                 return exists is null || exists.Home.ClubId != clubId
@@ -155,6 +174,23 @@ public class Matches(NpgsqlDataSource db, Market market)
             }
         }
         return new((await History(conn, clubId, 1, matchId)).Single());
+    }
+
+    /// Why a reported set of player lines can't be recorded, or null if it can: one line per home starter, real
+    /// champions (no repeats), numbers a match can produce, and no more kills than the team got.
+    string? LinesProblem(MatchReport rep, Guid[] homeLineup)
+    {
+        var ls = rep.Players!;
+        if (ls.Length != homeLineup.Length || ls.Any(l => l is null) || !ls.Select(l => l.PlayerId).ToHashSet().SetEquals(homeLineup))
+            return "Send one line for each of your five starters.";
+        if (ls.Any(l => l.Champion is null || !catalog.Champions.ContainsKey(l.Champion)) || ls.Select(l => l.Champion).Distinct().Count() != ls.Length)
+            return "Unknown or repeated champion.";
+        if (ls.Any(l => l.Kills is < 0 or > 99 || l.Deaths is < 0 or > 99 || l.Assists is < 0 or > 99 || l.Cs is < 0 or > 2000
+                || l.Gold is < 0 or > 200_000 || l.Damage is < 0 or > 5_000_000 || l.Healed is < 0 or > 5_000_000 || l.Level is < 1 or > 30
+                || l.Items is { Length: > 6 } || (l.Items ?? []).Any(i => i is null || !catalog.Items.Contains(i))))
+            return "A stat line doesn't look valid.";
+        if (ls.Sum(l => l.Kills) > rep.HomeKills) return "More kills in the lines than the team got.";
+        return null;
     }
 
     public async Task<MatchSummary[]> History(Guid clubId, int limit)

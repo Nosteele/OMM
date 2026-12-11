@@ -132,6 +132,7 @@ const champs = {
   champions: OMM.CHAMPS.map(c => ({ id: c.id, name: c.name, cls: c.cls, roles: c.roles, tags: c.tags, color: c.color })),
   counters: OMM.COUNTERS, limits: OMM.PLAN_LIMITS, roles: OMM.ROLES,
   draftOrder: OMM.DRAFT_ORDER, hasBans: OMM.DRAFT_ORDER.some(([k]) => k === 'ban'),
+  items: OMM.ITEMS.map(i => ({ id: i.id, name: i.name, tier: i.tier })),
 };
 fs.writeFileSync(path.join(__dirname, 'src', 'Omm.Api', 'wwwroot', 'champions.json'), JSON.stringify(champs, null, 1) + '\n');
 fs.writeFileSync(path.join(__dirname, 'src', 'Omm.Api', 'wwwroot', 'sprites.js'),
