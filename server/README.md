@@ -22,12 +22,20 @@ dotnet run --project src/Omm.Api     # http://localhost:5080
 ```
 
 Open http://localhost:5080, name a club on the welcome card (or **+ Club**) and follow the tutorial: sign one player per role,
-confirm the starting five, save a draft plan, play the CPU, and meet your Starter League. An existing database needs `psql -d omm -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql -f db/005_starter.sql` (and the same on `omm_test`).
+confirm the starting five, pick a game plan and a draft plan (the AFK strategy for league matches), play the CPU,
+and read the three-page league walkthrough. Database updates apply themselves: on startup the API runs every `db/*.sql` not yet recorded in the
+`schema_migrations` table (the tests do the same on `omm_test`), so after a pull just start it again.
 First start of the database takes ~30 seconds while the seed loads.
 
 Without Docker: create a database `omm`, then
-`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql -f db/005_starter.sql`,
+`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql` (the API applies `db/*.sql` itself),
 and set `ConnectionStrings__Omm` if your login differs from `appsettings.json`.
+
+## Database updates
+
+Each change to the schema is a new `db/NNN_name.sql`, written to be safe to run twice. The files are built into the API
+(`Migrations.cs`), and on startup it runs the ones this database hasn't recorded in `schema_migrations`, in name order,
+each in a transaction, under an advisory lock. A database from before the table existed replays them all once.
 
 ## Tests
 
@@ -118,9 +126,10 @@ and 7 CPU clubs (52 to 71 OVR, soft opener to about what the 10,000-coin start b
   tier income at rollover, minus a quarter of the Season's wages.
 - **Then the ladder.** At the rollover the club enters the next draw in the **bottom tier**, ranked behind clubs that
   finished a real league there and then by strength. The Starter League shows in the club's history but not on the ladder.
-- **Tutorial** (`GET /tutorial`). Five steps, each worked out from the club's real state, so the app only displays it:
-  `sign` (a player for every role), `lineup` (starting five saved), `draft` (a draft plan saved), `match` (a CPU friendly
-  finished) and `league` (read the Starter League explainer). `draft`, `match` and `league` can be skipped. Once every
+- **Tutorial** (`GET /tutorial`). Six steps, each worked out from the club's real state, so the app only displays it:
+  `sign` (a player for every role), `lineup` (starting five saved), `plan` (a game plan saved), `draft` (a draft plan
+  saved), `match` (a CPU friendly finished) and `league` (read the walkthrough: Starter League, the weekly ladder,
+  coins and lock times). `plan`, `draft`, `match` and `league` can be skipped. Once every
   step is done it stays done. Clubs that existed before `005_starter.sql` count as finished.
 
 In Development the League tab has a dev clock (+1 hour, +12 hours, +1 day, +1 week) to play a week out in a minute.

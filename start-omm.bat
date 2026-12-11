@@ -69,8 +69,7 @@ goto :wait
 
 :ready
 echo Database ready.
-rem Bring an older database up to date ^(safe to run every time^).
-for %%D in (omm omm_test) do %COMPOSE% exec -T db psql -q -U postgres -d %%D -c "set client_min_messages = warning" -f /docker-entrypoint-initdb.d/04-matches.sql -f /docker-entrypoint-initdb.d/05-league.sql -f /docker-entrypoint-initdb.d/06-draft-plan.sql >nul 2>nul
+REM Database migrations (server/db/*.sql) are applied by the API itself on startup and recorded in schema_migrations.
 start "" cmd /c "timeout /t 8 /nobreak >nul & start http://localhost:5080"
 echo Starting the OMM API on http://localhost:5080 ^(Ctrl+C to stop^)...
 dotnet run --project src/Omm.Api

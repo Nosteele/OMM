@@ -8,12 +8,13 @@ public record TutorialInfo(bool Done, string? Current, TutorialStep[] Steps);
 public record TutorialUpdate(string? Seen, bool? Done);
 
 /// The new-manager tutorial. Each step is worked out from the club's real state, so the app (web now, Unity later) only
-/// shows it: sign a player for every role, confirm the starting five, save a draft plan, play a CPU friendly, and read
-/// how the Starter League and the weekly ladder work. Steps the manager skips or reads are kept in `tutorial_seen`.
+/// shows it: sign a player for every role, confirm the starting five, pick the game plan and save a draft plan (the
+/// orders the server follows in league matches while the manager is away), play a CPU friendly, and read how the
+/// Starter League and the weekly ladder work. Steps the manager skips or reads are kept in `tutorial_seen`.
 public class Tutorial(NpgsqlDataSource db)
 {
-    public static readonly string[] Keys = ["sign", "lineup", "draft", "match", "league"];
-    static readonly string[] Skippable = ["draft", "match", "league"];
+    public static readonly string[] Keys = ["sign", "lineup", "plan", "draft", "match", "league"];
+    static readonly string[] Skippable = ["plan", "draft", "match", "league"];
 
     public async Task<TutorialInfo?> Get(Guid clubId)
     {
@@ -32,6 +33,7 @@ public class Tutorial(NpgsqlDataSource db)
         {
             ["sign"] = roles >= Market.Roles.Length,
             ["lineup"] = roles >= Market.Roles.Length && r.GetBoolean(3),
+            ["plan"] = seen.Contains("plan"),
             ["draft"] = r.GetBoolean(4) || seen.Contains("draft"),
             ["match"] = r.GetBoolean(5) || seen.Contains("match"),
             ["league"] = seen.Contains("league"),
@@ -40,6 +42,7 @@ public class Tutorial(NpgsqlDataSource db)
         {
             ["sign"] = "Sign a player for every role",
             ["lineup"] = "Confirm your starting five",
+            ["plan"] = "Pick your game plan",
             ["draft"] = "Save a draft plan",
             ["match"] = "Play a friendly vs CPU",
             ["league"] = "Meet your Starter League",
