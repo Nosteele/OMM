@@ -143,7 +143,9 @@ for (const engine of ENGINES) {
         const skip = frame.getByRole('button', { name: 'Skip to result' });
         if (await skip.isVisible()) { await skip.click(); break; }
         const labels = await frame.$$eval('button', bs => bs.filter(b => b.offsetParent && !b.disabled).map(b => b.textContent.trim()));
-        const pick = labels.find(l => /^(Start|Lock|Confirm|Continue|Next|Kick|Play|Ready|Begin|Go)/i.test(l)) || labels[0];
+        const filters = ['All', 'Top', 'Jgl', 'Mid', 'Carry', 'Sup', 'New opponent'];
+        const pick = labels.find(l => /^(Start|Lock|Confirm|Continue|Next|Kick|Play|Ready|Begin|Go)/i.test(l)) || labels.find(l => !filters.includes(l));
+        if (process.env.OMM_DEBUG) console.log(i, labels.slice(0, 8).join(' / '), '=>', pick);
         if (pick) await frame.locator('button:visible', { hasText: pick }).first().click().catch(() => {});
         await page.waitForTimeout(500);
       }
