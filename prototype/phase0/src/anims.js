@@ -403,7 +403,292 @@ const galefinch = {
   },
 };
 
-const BY = { harpa, tollgate, ferra, mothwick, burrowgast, inkwell, orrery, cogsley, pell, galefinch };
+// ======================= shared bits for the second ten =======================
+const stars = (g, p, age, col = '#ffcf5a') => { for (let i = 0; i < 3; i++) { const an = age * 6 + i * 2.1; dot(g, p.x + Math.cos(an) * 14, p.y - 62 + Math.sin(an) * 4, i % 2 ? '#ffffff' : col, 2); } };
+const liveUnit = (ctx, uid) => ctx && uid != null ? ctx.byUid.get(uid) : null;
+// Enemies of the caster near a point, with their drawn positions.
+function foesNear(ctx, me, x, y, r) { const out = []; if (!ctx || !me) return out; for (const [uid, p] of ctx.pos) { const u = ctx.byUid.get(uid); if (u && u.team !== me.team && Math.hypot(p.x - x, p.y - y) <= r + 20) out.push([u, p]); } return out; }
+function hidden(a) { for (let y = 0; y < 32; y++) a.r(0, y, 32, 1, null); }
+
+// ======================= Sam (orange cat) =======================
+const SAM_O = '#f08a2c', SAM_W = '#fff3e0';
+function rake(g, x, y, k, dir, n = 3, len = 7) { g.globalAlpha = Math.max(0, 1 - k); const grow = Math.min(1, k * 4); for (let j = 0; j < n; j++) for (let i = 0; i <= len * grow; i++) dot(g, x + dir * (i - len / 2) * U + (j - 1) * 3 * U, y + (i - len / 2) * U, i > len * grow - 2 ? '#ffffff' : '#ffd6a8'); g.globalAlpha = 1; }
+const sam = {
+  life: { atk: 0.4, cast: 1.0 },
+  hit: { atk: () => 0.12, cast: 0.3 },
+  variants: { swipe: a => { a.r(22, 17, 4, 4, null); a.r(23, 11, 3, 5, SAM_O); a.r(23, 11, 3, 1, SAM_W); a.p(26, 11, '#ffffff'); a.p(26, 13, '#ffffff'); a.p(26, 15, '#ffffff'); }, crouch: a => {} },
+  pose(atk, cast) {
+    const o = { back: 0, down: 0, v: null };
+    if (atk != null) { if (atk < 0.08) { o.v = 'swipe'; o.back = 1; } else if (atk < 0.2) { o.v = 'swipe'; o.back = -3; } }
+    if (cast != null) { if (cast < 0.12) { o.down = 2; o.back = ((cast * 50) | 0) % 2 ? 1 : -1; } else if (cast < 0.3) { o.down = -2; o.v = 'swipe'; } }
+    return o;
+  },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') { const h = meleeImpact(f, tgt, src); if (age >= 0.1 && age < 0.35) rake(g, h.x, h.y, (age - 0.1) / 0.25, h.dir); if (age >= 0.12 && age < 0.4) burst(g, h.x, h.y, (age - 0.12) / 0.28, 5, 6, [SAM_O, SAM_W]); return; }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, t = tgtPt(f, tgt, -14), dir = s.fl ? -1 : 1;
+    castLabel(g, f, age, s);
+    if (age < 0.12 && ((age * 30) | 0) % 2) glint(g, s.x, s.y - 6, '#ffd23f');
+    // Pounce arc: speed lines along a hop from where Sam started.
+    if (age >= 0.1 && age < 0.55) { const k = (age - 0.1) / 0.45; for (let i = 0; i < 14; i++) { const q = i / 13; if (q > 0.3 + k * 1.2) continue; g.globalAlpha = Math.max(0, 1 - k - (1 - q) * 0.5); dot(g, lerp(f.sx, t.x, q), lerp(f.sy - 14, t.y, q) - Math.sin(q * Math.PI) * 50, i % 2 ? SAM_O : '#ffd6a8'); } g.globalAlpha = 1; }
+    if (age >= 0.25 && age < 0.6) { const k = (age - 0.25) / 0.35; rake(g, t.x - 6, t.y, k, 1, 3, 10); rake(g, t.x + 6, t.y + 4, Math.max(0, k - 0.15), -1, 3, 10); }
+    if (age >= 0.3 && age < 0.8) burst(g, t.x, t.y, (age - 0.3) / 0.5, 10, 12, [SAM_O, SAM_W, '#ffd23f'], 4, 2);
+  },
+};
+
+// ======================= Krit (undead warrior) =======================
+const TEAL = '#5ff5d0', TEAL_L = '#c8fff2', BONE = '#e8e0c8', BONE_D = '#b8ad8c';
+const kritArt = lazy(() => ({ hand: SPR.custom(8, ({ r, p }) => { r(2, 3, 4, 5, BONE); for (const x of [1, 3, 5, 6]) { r(x, 0, 1, 3, BONE); } p(0, 2, BONE); p(3, 6, BONE_D); p(4, 4, BONE_D); }) }));
+const noBlade = a => { a.r(23, 3, 2, 16, null); a.p(24, 4, null); };
+const krit = {
+  life: { atk: 0.5, cast: 1.4 },
+  hit: { atk: () => 0.16, cast: null },
+  variants: {
+    swing: a => { noBlade(a); a.l(24, 19, 31, 17, '#a9b0bb'); a.l(24, 20, 31, 18, '#6b7280'); },
+    plunge: a => { noBlade(a); a.r(23, 20, 2, 11, '#a9b0bb'); a.r(24, 20, 1, 11, '#6b7280'); a.r(21, 19, 5, 1, '#5e3b1a'); a.r(23, 17, 1, 2, '#5e3b1a'); },
+  },
+  pose(atk, cast) {
+    const o = { back: 0, down: 0, v: null };
+    if (atk != null) { if (atk < 0.1) o.back = 1; else if (atk < 0.26) { o.v = 'swing'; o.back = atk < 0.2 ? -3 : -1; } }
+    if (cast != null) { if (cast < 0.15) o.down = -2; else if (cast < 1.0) o.v = 'plunge'; }
+    return o;
+  },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      const h = meleeImpact(f, tgt, src);
+      if (age >= 0.1 && age < 0.3) arcSlash(g, h.s.x + h.dir * 8, h.s.y - 14, 30, -70, 40, (age - 0.1) / 0.2, [TEAL_L, TEAL], h.dir);
+      if (age >= 0.16 && age < 0.45) burst(g, h.x, h.y, (age - 0.16) / 0.29, 6, 7, [TEAL, BONE]);
+      return;
+    }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s);
+    if (age >= 0.15 && age < 0.5) { const k = (age - 0.15) / 0.35; g.globalAlpha = 1 - k; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; line(g, f.x, f.y + 10, f.x + Math.cos(an) * f.r * ease(k), f.y + 10 + Math.sin(an) * f.r * 0.4 * ease(k), i % 2 ? TEAL : '#2a5a52'); } g.globalAlpha = 1; }
+    // Skeletal hands claw up out of the ground around the impact, hold, then sink.
+    if (age >= 0.18 && age < 1.3) {
+      const rise = Math.min(1, (age - 0.18) / 0.15), sink = age > 1.05 ? (age - 1.05) / 0.25 : 0, A = kritArt();
+      for (let i = 0; i < 6; i++) { const an = i / 6 * Math.PI * 2 + 0.3, hx = f.x + Math.cos(an) * f.r * 0.6, hy = f.y + 14 + Math.sin(an) * f.r * 0.25, up = (rise - sink) * 12;
+        g.save(); g.beginPath(); g.rect(hx - 10, hy - 30, 20, 30); g.clip(); img(g, A.hand, hx, hy - up, 0); g.restore(); dot(g, hx - 4, hy, '#3b2f22'); dot(g, hx + 4, hy, '#3b2f22'); }
+      g.globalAlpha = 0.6 * (1 - sink); for (let i = 0; i < 6; i++) { const ph = (age * 1.5 + i / 6) % 1; dot(g, f.x + Math.cos(i * 1.7) * f.r * 0.6, f.y + 10 - ph * 30, TEAL); } g.globalAlpha = 1;
+    }
+    for (const [u, p] of foesNear(ctx, me, f.x, f.y, f.r)) if (u.stunT > 0 && age > 0.2) stars(g, p, age, TEAL);
+  },
+};
+
+// ======================= DirtyDom (undead arcane mage) =======================
+const HEX = '#7dff6a', HEX_L = '#d7ffb8', HEX_D = '#2fbf4a';
+const domArt = lazy(() => ({ skull: SPR.custom(8, ({ e, r, p }) => { e(3.5, 3, 2.5, 2.5, '#e3dcc4'); r(2, 5, 4, 2, '#e3dcc4'); p(2, 3, HEX); p(5, 3, HEX); p(3, 6, '#160d22'); p(4, 6, '#160d22'); }) }));
+const dirtydom = {
+  life: { atk: 0.55, cast: 1.0 },
+  hit: { atk: f => travel(f, 800, 0.1, 0.26), cast: 0.22 },
+  pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.1) o.back = -1; if (cast != null && cast < 0.2) o.down = -1; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 4, my: 16, speed: 800,
+        muzzle: (g, m, k) => glint(g, m.x, m.y, HEX),
+        fly: (g, x, y, an, k, a) => { for (let i = 1; i < 5; i++) { g.globalAlpha = 1 - i / 5; dot(g, x - Math.cos(an) * i * 7 + Math.sin(a * 40 + i) * 3, y - Math.sin(an) * i * 7, i % 2 ? HEX : HEX_D); } g.globalAlpha = 1; img(g, domArt().skull, x, y, 0); },
+        impact: (g, x, y, k) => burst(g, x, y, k, 9, 9, [HEX, HEX_L, HEX_D], 4) });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, m = at(s, 4, 16), t = tgt || { x: f.x, y: f.y };
+    castLabel(g, f, age, s);
+    // Runes circle him, then a lance of hexfire, then a hex sigil burns on the target.
+    if (age < 0.35) { g.globalAlpha = Math.min(1, (0.35 - age) * 5); for (let i = 0; i < 8; i++) { const an = age * 8 + i * Math.PI / 4; dot(g, s.x + Math.cos(an) * 30, s.y + 6 + Math.sin(an) * 11, i % 2 ? HEX : HEX_L, 2); } g.globalAlpha = 1; }
+    if (age >= 0.15 && age < 0.45) { const k = (age - 0.15) / 0.3, ty = t.y - 18; g.globalAlpha = 1 - k * 0.6; line(g, m.x, m.y + U, t.x, ty + U, HEX_D); line(g, m.x, m.y - U, t.x, ty - U, HEX_D); line(g, m.x, m.y, t.x, ty, ((age * 40) | 0) % 2 ? HEX_L : '#ffffff'); g.globalAlpha = 1; }
+    if (age >= 0.22 && age < 1.0) { const k = (age - 0.22) / 0.78, rr = 18 + k * 6; g.globalAlpha = 1 - k; for (let i = 0; i < 5; i++) { const a1 = age * 3 + i * Math.PI * 2 / 5, a2 = a1 + Math.PI * 4 / 5; line(g, t.x + Math.cos(a1) * rr, t.y + 12 + Math.sin(a1) * rr * 0.45, t.x + Math.cos(a2) * rr, t.y + 12 + Math.sin(a2) * rr * 0.45, HEX); } ringPx(g, t.x, t.y + 12, rr, rr * 0.45, HEX_D, 8); g.globalAlpha = 1; }
+    if (age >= 0.22 && age < 0.6) burst(g, t.x, t.y - 18, (age - 0.22) / 0.38, 10, 10, [HEX, HEX_L], 6, 2);
+  },
+};
+
+// ======================= Rennet (goat slinger) =======================
+const STONE = ['#9a9aa8', '#c9c9d4', '#6f6f7c'];
+const renArt = lazy(() => ({ pebble: SPR.custom(6, ({ e, p }) => { e(2.5, 2.5, 1.5, 1.5, '#9a9aa8'); p(2, 2, '#c9c9d4'); }), rock: SPR.custom(10, ({ e, p }) => { e(4.5, 4.5, 3.5, 3, '#8a8a98'); e(3.5, 3.5, 1.5, 1, '#c9c9d4'); p(6, 6, '#5c5c68'); }) }));
+const rennet = {
+  life: { atk: 0.6, cast: 1.0 },
+  hit: { atk: f => travel(f, 750, 0.12, 0.3), cast: null },
+  variants: { empty: a => { a.p(28, 5, null); a.p(28, 6, null); a.p(29, 5, null); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null && atk < 0.3) o.v = 'empty'; if (atk != null && atk < 0.1) o.back = -1; if (cast != null && cast < 0.25) { o.v = 'empty'; o.down = ((cast * 30) | 0) % 2; } return o; },
+  draw(g, f, age, src, tgt) {
+    const s = srcOf(f, src);
+    const whirl = (k) => { for (let i = 0; i < 6; i++) { const an = k * 30 + i; g.globalAlpha = 1 - i / 6; dot(g, at(s, 25, 6).x + Math.cos(an) * 10, at(s, 25, 6).y + Math.sin(an) * 5, i ? '#8a5a2b' : '#c9c9d4'); } g.globalAlpha = 1; };
+    if (f.k === 'atk') {
+      if (age < 0.1) whirl(age);
+      shoot(g, f, age, src, tgt, { mx: 28, my: 5, speed: 750, arc: 14,
+        fly: (g, x, y) => img(g, renArt().pebble, x, y, 0),
+        impact: (g, x, y, k) => { burst(g, x, y, k, 6, 7, STONE, 3); burst(g, x, y + 16, k, 4, 6, ['#d8c9a3', '#a08c66'], 2); } });
+      return;
+    }
+    castLabel(g, f, age, s);
+    if (age < 0.25) whirl(age);
+    // Rocks rain onto the target area, staggered, each with a dust puff.
+    for (let i = 0; i < 6; i++) {
+      const t0 = 0.2 + i * 0.06, a = age - t0; if (a < 0) continue;
+      const rx = f.x + Math.cos(i * 2.4) * f.r * 0.55, ry = f.y + Math.sin(i * 2.4) * f.r * 0.3;
+      if (a < 0.16) { g.save(); g.translate(rx - 30 * (1 - a / 0.16), ry - 140 * (1 - a / 0.16)); g.scale(1.6, 1.6); img(g, renArt().rock, 0, 0, a * 8); g.restore(); }
+      else if (a < 0.5) burst(g, rx, ry + 8, (a - 0.16) / 0.34, 7, 8, ['#d8c9a3', '#a08c66', '#8a8a98'], 3, 2);
+    }
+  },
+};
+
+// ======================= Vell (falconer) =======================
+const vellArt = lazy(() => ({
+  arrow: SPR.custom(14, ({ r, p }) => { r(2, 7, 9, 1, '#8a5a2b'); r(11, 6, 2, 3, '#c9ced6'); p(13, 7, '#ffffff'); p(1, 6, '#5a8a62'); p(2, 6, '#5a8a62'); p(1, 8, '#5a8a62'); p(2, 8, '#5a8a62'); }),
+  hawk: [0, 1].map(k => SPR.custom(12, ({ r, p, l }) => { r(4, 5, 4, 3, '#8a6a4a'); r(5, 6, 2, 2, '#e9dcc2'); p(8, 5, '#8a6a4a'); p(9, 6, '#e0a83a'); p(8, 4, '#1a1420'); if (k) { l(4, 5, 0, 1, '#8a6a4a'); l(5, 5, 2, 0, '#6a4a32'); l(7, 5, 9, 1, '#6a4a32'); } else { l(4, 6, 0, 9, '#8a6a4a'); l(6, 7, 3, 10, '#6a4a32'); } p(3, 6, '#6a4a32'); p(2, 7, '#6a4a32'); })),
+}));
+const vell = {
+  life: { atk: 0.45, cast: 1.1 },
+  hit: { atk: f => travel(f, 1300, 0.08, 0.2), cast: 0.4 },
+  variants: { nohawk: a => { a.r(19, 8, 7, 6, null); a.l(19, 13, 22, 13, null); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null && atk < 0.1) o.back = 1; if (cast != null && cast < 1.0) o.v = 'nohawk'; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 6, my: 16, speed: 1300,
+        fly: (g, x, y, an) => img(g, vellArt().arrow, x, y, an, 13),
+        impact: (g, x, y, k, dir) => sparks(g, x, y, k, 4, -dir, ['#ffffff', '#5a8a62']) });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, t = tgt || { x: f.x, y: f.y }, A = vellArt(), sh = at(s, 22, 9);
+    castLabel(g, f, age, s);
+    const flap = ((age * 16) | 0) % 2;
+    if (age < 0.4) { // climb, then dive at the target
+      const k = age / 0.4, up = { x: lerp(sh.x, t.x, 0.5), y: Math.min(sh.y, t.y) - 120 };
+      const x = k < 0.5 ? lerp(sh.x, up.x, k * 2) : lerp(up.x, t.x, (k - 0.5) * 2), y = k < 0.5 ? lerp(sh.y, up.y, ease(k * 2)) : lerp(up.y, t.y - 16, (k - 0.5) * 2 * (k - 0.5) * 2);
+      img(g, A.hawk[k < 0.5 ? flap : 0], x, y, k < 0.5 ? 0 : Math.atan2(t.y - up.y, t.x - up.x) * 0.5);
+      if (k > 0.5) for (let i = 1; i < 4; i++) dot(g, x - (t.x - up.x) * 0.03 * i, y - 12 * i, '#ffffff');
+    } else if (age < 0.95) {
+      const k = (age - 0.4) / 0.55; burst(g, t.x, t.y - 16, k, 8, 10, ['#8a6a4a', '#e9dcc2', '#ffffff'], -6);
+      img(g, A.hawk[flap], lerp(t.x, sh.x, ease(k)), lerp(t.y - 16, sh.y, ease(k)) - Math.sin(k * Math.PI) * 50, 0);
+    }
+  },
+};
+
+// ======================= Clatterclaw (teapot hermit crab) =======================
+const TEA = ['#c47f3a', '#e0a860', '#8a5a2b'];
+const clatterclaw = {
+  life: { atk: 0.45, cast: 1.4 },
+  hit: { atk: () => 0.14, cast: 0.3 },
+  variants: { hidden },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null) { if (atk < 0.08) o.back = 1; else if (atk < 0.22) o.back = -3; } if (cast != null && cast < 0.3) o.v = 'hidden'; else if (cast != null && cast < 0.4) o.down = 2; return o; },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      const h = meleeImpact(f, tgt, src);
+      if (age >= 0.1 && age < 0.3) { const k = (age - 0.1) / 0.2, o = (1 - Math.min(1, k * 2)) * 10; g.globalAlpha = 1 - k; arcSlash(g, h.x, h.y - o, 8, 200, 340, 0, ['#ffffff', '#d9543a'], 1); arcSlash(g, h.x, h.y + o, 8, 20, 160, 0, ['#ffffff', '#d9543a'], 1); g.globalAlpha = 1; }
+      if (age >= 0.14 && age < 0.4) sparks(g, h.x, h.y, (age - 0.14) / 0.26, 4, -h.dir);
+      return;
+    }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s, 0.3);
+    if (age < 0.3) { const k = age / 0.3, x = lerp(f.sx, s.x, k), y = lerp(f.sy, s.y, k) - Math.sin(k * Math.PI) * 70; const cv = SPR.champ('clatterclaw').f[s.fl][0]; g.save(); g.translate(x, y - 10); g.rotate((s.fl ? -1 : 1) * k * Math.PI * 2); g.drawImage(cv, -32, -32, 64, 64); g.restore(); }
+    if (age >= 0.3 && age < 0.85) {
+      const k = (age - 0.3) / 0.55;
+      g.globalAlpha = 1 - k; ringPx(g, s.x, s.y + 16, 16 + f.r * ease(k), (16 + f.r * ease(k)) * 0.36, k < 0.5 ? '#e8eef6' : '#3f6fb5', 3); g.globalAlpha = 1;
+      burst(g, s.x, s.y, k, 14, 16, TEA, 10, 2);
+      for (let i = 0; i < 3; i++) { g.globalAlpha = 1 - k; dot(g, s.x - 10 + i * 10 + Math.sin(k * 8 + i) * 4, s.y - 40 - k * 40, '#e8eef2', 2); } g.globalAlpha = 1;
+    }
+    for (const [u, p] of foesNear(ctx, me, s.x, s.y, f.r)) if (u.stunT > 0 && age > 0.3) stars(g, p, age);
+  },
+};
+
+// ======================= Ursel (lumberjack bear) =======================
+const CHIPS = ['#c49a6c', '#8a5a2b', '#e9d4b0'];
+const urselArt = lazy(() => ({ log: SPR.custom(20, ({ r, e, p }) => { r(8, 1, 4, 18, '#8a5a2b'); r(8, 1, 1, 18, '#a87444'); r(11, 1, 1, 18, '#5e3b1a'); e(9.5, 1, 2, 1, '#e9d4b0'); p(9, 6, '#5e3b1a'); p(10, 12, '#5e3b1a'); }) }));
+const ursel = {
+  life: { atk: 0.5, cast: 1.2 },
+  hit: { atk: () => 0.16, cast: 0.3 },
+  variants: { chop: a => { a.l(25, 25, 28, 7, null); a.l(26, 25, 29, 7, null); a.r(26, 4, 6, 7, null); a.l(24, 17, 30, 23, '#8a5a2b'); a.l(24, 18, 30, 24, '#8a5a2b'); a.r(28, 22, 4, 6, '#b7bec8'); a.r(28, 27, 4, 1, '#e6ebf2'); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null) { if (atk < 0.1) { o.back = 1; o.down = -1; } else if (atk < 0.26) { o.v = 'chop'; o.back = -3; } } if (cast != null && cast < 0.25) o.v = 'chop'; return o; },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      const h = meleeImpact(f, tgt, src);
+      if (age >= 0.1 && age < 0.3) arcSlash(g, h.s.x + h.dir * 6, h.s.y - 20, 28, -90, 20, (age - 0.1) / 0.2, ['#ffffff', '#b7bec8'], h.dir);
+      if (age >= 0.16 && age < 0.48) burst(g, h.x, h.y, (age - 0.16) / 0.32, 7, 8, CHIPS, 6);
+      return;
+    }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, t = tgt || { x: f.x, y: f.y }, dir = s.fl ? -1 : 1, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s);
+    // Pawprints along the charge, then a felled log topples onto the target.
+    if (age < 0.8) for (let i = 0; i < 7; i++) { const q = i / 7; g.globalAlpha = Math.max(0, 0.9 - age) ; const x = lerp(f.sx, s.x, q), y = lerp(f.sy, s.y, q) + 18 + (i % 2 ? 4 : -4); dot(g, x, y, '#4a3324', 2); dot(g, x - 3, y - 4, '#4a3324'); dot(g, x + 3, y - 4, '#4a3324'); }
+    g.globalAlpha = 1;
+    if (age >= 0.05 && age < 0.9) { const k = Math.min(1, (age - 0.05) / 0.25), an = dir * (Math.PI / 2) * ease(k), fade = age > 0.6 ? 1 - (age - 0.6) / 0.3 : 1; g.globalAlpha = fade; g.save(); g.translate(t.x - dir * 20, t.y + 14); g.rotate(an); g.drawImage(urselArt().log, -20, -40, 40, 40); g.restore(); g.globalAlpha = 1; }
+    if (age >= 0.3 && age < 0.7) burst(g, t.x, t.y + 6, (age - 0.3) / 0.4, 12, 14, CHIPS, 8, 2);
+    const tu = liveUnit(ctx, f.tgt); if (tgt && tu && tu.stunT > 0 && age > 0.3) stars(g, tgt, age);
+  },
+};
+
+// ======================= Chime (temple bell) =======================
+const GOLD = ['#ffd25a', '#eab36a', '#fff2a8'];
+const chime = {
+  life: { atk: 0.55, cast: 1.3 },
+  hit: { atk: f => travel(f, 800, 0.1, 0.25), cast: null },
+  pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.12) o.back = ((atk * 50) | 0) % 2 ? 1 : -1; if (cast != null && cast < 0.3) o.back = ((cast * 40) | 0) % 2 ? 1 : -1; return o; },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 16, my: 12, speed: 800,
+        fly: (g, x, y, an) => { for (let i = 0; i < 3; i++) { const r = 6 + i * 4; for (let a = -50; a <= 50; a += 12) { const aa = an + a * Math.PI / 180; dot(g, x - Math.cos(an) * i * 6 + Math.cos(aa) * r * 0.5, y - Math.sin(an) * i * 6 + Math.sin(aa) * r, GOLD[i]); } } },
+        impact: (g, x, y, k) => { g.globalAlpha = 1 - k; ringPx(g, x, y, 6 + k * 14, 6 + k * 14, '#ffd25a', 20); g.globalAlpha = 1; } });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s);
+    // The toll: rings roll out from Chime, and a ghostly bell rings over the target area.
+    if (age < 0.6) { const k = age / 0.6; for (let i = 0; i < 3; i++) { const kk = k - i * 0.15; if (kk <= 0) continue; g.globalAlpha = Math.max(0, 1 - kk); ringPx(g, s.x, s.y - 10, 10 + kk * 60, (10 + kk * 60) * 0.6, GOLD[i], 8); } g.globalAlpha = 1; }
+    if (age >= 0.1 && age < 1.0) { const k = (age - 0.1) / 0.9; g.globalAlpha = Math.min(1, (1 - k) * 2); const bx = f.x, by = f.y - 60 + Math.min(1, k * 4) * 20; for (let y = 0; y < 14; y++) { const w = 3 + y * 0.6; dot(g, bx - w * U, by + y * U, '#ffd25a'); dot(g, bx + w * U, by + y * U, '#ffd25a'); } line(g, bx - 12 * U, by + 14 * U, bx + 12 * U, by + 14 * U, '#ffd25a'); for (let i = 0; i < 3; i++) { const kk = (k * 3 - i * 0.4) % 1; ringPx(g, f.x, f.y + 12, f.r * kk, f.r * 0.4 * kk, GOLD[i], 6); } g.globalAlpha = 1; }
+    // Rooted enemies are held by golden rings at their feet.
+    for (const [u, p] of foesNear(ctx, me, f.x, f.y, f.r)) if (u.rootT > 0 && age > 0.1) { ringPx(g, p.x, p.y + 14, 16, 5, '#ffd25a', 10); ringPx(g, p.x, p.y + 6, 13, 4, '#eab36a', 12); }
+  },
+};
+
+// ======================= Fizzle (young alchemist) =======================
+const POT = '#e04fd0', POT_L = '#ff9ef2', GLASS = '#cfeef7';
+const fizArt = lazy(() => ({ flask: SPR.custom(8, ({ r, e, p }) => { r(3, 0, 2, 3, GLASS); r(2, 0, 4, 1, '#8a5a2b'); e(3.5, 5, 2.5, 2, GLASS); e(3.5, 5.5, 2, 1.5, POT); p(3, 5, POT_L); }) }));
+const fizzle = {
+  life: { atk: 0.6, cast: 0.9 },
+  hit: { atk: f => travel(f, 700, 0.12, 0.3), cast: null },
+  variants: { empty: a => { a.e(25, 22, 3, 3, null); a.r(24, 16, 2, 4, null); a.r(23, 15, 4, 1, null); a.e(25, 23, 2.5, 2, null); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null && atk < 0.12) o.back = -1; if ((atk != null && atk < 0.35) || (cast != null && cast < 0.5)) o.v = 'empty'; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 25, my: 20, speed: 700, arc: 16,
+        fly: (g, x, y, an, k, a) => img(g, fizArt().flask, x, y, a * 18),
+        impact: (g, x, y, k) => { burst(g, x, y, k, 8, 9, [POT, POT_L, GLASS], 4); for (let i = 0; i < 3; i++) { g.globalAlpha = 1 - k; ringPx(g, x - 8 + i * 8, y - 6 - k * 20 - i * 4, 2, 2, POT_L, 60); } g.globalAlpha = 1; } });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, m = at(s, 25, 20);
+    castLabel(g, f, age, s);
+    if (age < 0.3) { const k = age / 0.3; g.save(); g.translate(lerp(m.x, f.x, k), lerp(m.y, f.y, k) - Math.sin(k * Math.PI) * 80); g.scale(1.6, 1.6); img(g, fizArt().flask, 0, 0, age * 20); g.restore(); }
+    else if (age < 0.9) { const k = (age - 0.3) / 0.6; burst(g, f.x, f.y, k, 16, f.r / U * 0.7, [POT, POT_L, GLASS, '#8be34a'], 6, 2); }
+  },
+  // The fizzing puddle: magenta with rising pink and green bubbles.
+  field(g, eff, now) {
+    const r = eff.r;
+    g.fillStyle = POT + '88'; g.beginPath(); g.ellipse(eff.x, eff.y, r, r * 0.6, 0, 0, 7); g.fill();
+    ringPx(g, eff.x, eff.y, r, r * 0.6, POT_L, 5);
+    for (let i = 0; i < 8; i++) { const ph = (now * 1.2 + i * 0.13) % 1, an = i * 2.4, d = r * (0.2 + (i % 4) * 0.18); g.globalAlpha = 1 - ph; ringPx(g, eff.x + Math.cos(an) * d, eff.y + Math.sin(an) * d * 0.6 - ph * 24, 2 + ph * 2, 2 + ph * 2, i % 3 ? POT_L : '#8be34a', 45); g.globalAlpha = 1; }
+  },
+};
+
+// ======================= Gloam (lighthouse keeper) =======================
+const LIGHT = '#ffd25a', LIGHT_W = '#fff6c4';
+const gloam = {
+  life: { atk: 0.45, cast: 1.4 },
+  hit: { atk: f => travel(f, 1400, 0.06, 0.16), cast: null },
+  pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.1) o.back = 1; if (cast != null && cast < 0.25) o.down = -1; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 25, my: 21, speed: 1400,
+        muzzle: (g, m, k) => glint(g, m.x, m.y, LIGHT),
+        fly: (g, x, y, an) => { for (let i = 0; i < 6; i++) dot(g, x - Math.cos(an) * i * 4, y - Math.sin(an) * i * 4, i < 2 ? LIGHT_W : LIGHT); },
+        impact: (g, x, y, k) => burst(g, x, y, k, 8, 8, [LIGHT, LIGHT_W]) });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, m = at(s, 25, 21), t = tgt || { x: f.x, y: f.y };
+    castLabel(g, f, age, s);
+    if (age < 0.15) glint(g, m.x, m.y, LIGHT_W);
+    // A lighthouse beam sweeps onto the ally, then a ring of light circles them as the shield lands.
+    if (age >= 0.05 && age < 0.55) { const k = (age - 0.05) / 0.5, an = Math.atan2(t.y - 20 - m.y, t.x - m.x), d = Math.hypot(t.x - m.x, t.y - 20 - m.y), w = 26; g.globalAlpha = 0.45 * (1 - k); g.fillStyle = LIGHT; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.x + Math.cos(an) * d - Math.sin(an) * w, m.y + Math.sin(an) * d + Math.cos(an) * w); g.lineTo(m.x + Math.cos(an) * d + Math.sin(an) * w, m.y + Math.sin(an) * d - Math.cos(an) * w); g.closePath(); g.fill(); g.globalAlpha = 1; }
+    if (age >= 0.25 && age < 1.4) { const k = (age - 0.25) / 1.15; g.globalAlpha = 1 - k * 0.8; ringPx(g, t.x, t.y + 4, 26, 30, LIGHT, 12); for (let i = 0; i < 4; i++) { const a = age * 5 + i * Math.PI / 2; dot(g, t.x + Math.cos(a) * 26, t.y + 4 + Math.sin(a) * 30, LIGHT_W, 2); } g.globalAlpha = 1; }
+  },
+};
+
+const BY = { harpa, tollgate, ferra, mothwick, burrowgast, inkwell, orrery, cogsley, pell, galefinch, sam, krit, dirtydom, rennet, vell, clatterclaw, ursel, chime, fizzle, gloam };
 const variantCache = {};
 return {
   has: id => !!BY[id],

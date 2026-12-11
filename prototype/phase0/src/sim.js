@@ -47,7 +47,7 @@ const CHAMPS = [
     ab: { k: 'dash', name: 'Tunnel Up', cd: 10, range: 240, power: 90, stun: 1.0 },
     desc: 'Digs under and bursts out beneath the target, knocking them flat.' },
   { id: 'inkwell', name: 'Inkwell', cls: 'Mage', roles: ['Mid', 'Support'], tags: ['zone', 'scaling'], color: '#4752a0', scale: 1.25,
-    ab: { k: 'field', name: 'Blot', cd: 11, range: 230, radius: 100, power: 42, dur: 4 },
+    ab: { k: 'field', name: 'Blot', cd: 11, range: 230, radius: 100, power: 38, dur: 4 },
     desc: 'Splashes a pool of living ink that burns anyone standing in it. Gets stronger with gold.' },
   { id: 'orrery', name: 'Orrery', cls: 'Mage', roles: ['Mid'], tags: ['burst', 'teamfight'], color: '#d8a73b',
     ab: { k: 'nuke', name: 'Conjunction', cd: 10, range: 240, radius: 95, power: 140 },
@@ -62,8 +62,38 @@ const CHAMPS = [
     ab: { k: 'heal', name: 'Honey Swarm', cd: 10, radius: 230, power: 180 },
     desc: 'Releases the swarm to heal every ally nearby. Wins long fights.' },
   { id: 'galefinch', name: 'Galefinch', cls: 'Support', roles: ['Support', 'Mid'], tags: ['peel', 'sustain'], color: '#48c07a',
-    ab: { k: 'shield', name: 'Updraft', cd: 7, range: 280, power: 300 },
+    ab: { k: 'shield', name: 'Updraft', cd: 7, range: 280, power: 320 },
     desc: 'Sends a gust to the ally in the most danger, wrapping them in a wind shield.' },
+  { id: 'sam', name: 'Sam', cls: 'Assassin', roles: ['Jungle', 'Mid'], tags: ['burst', 'dive'], color: '#f08a2c',
+    ab: { k: 'blink', name: 'Nine Lives Pounce', cd: 11, range: 320, power: 205 },
+    desc: 'An orange tabby who wiggles, then pounces on the weakest enemy in reach and rakes them with both paws.' },
+  { id: 'krit', name: 'Krit', cls: 'Fighter', roles: ['Top', 'Jungle'], tags: ['engage', 'frontline'], color: '#8b1e2b',
+    ab: { k: 'slam', name: 'Grave Rise', cd: 12, range: 200, radius: 90, stun: 1.0, power: 90 },
+    desc: 'An undead warrior who drives his greatsword into the ground; skeletal hands burst up and hold every enemy nearby.' },
+  { id: 'dirtydom', name: 'DirtyDom', cls: 'Mage', roles: ['Mid', 'Support'], tags: ['poke'], color: '#4b2a6b',
+    ab: { k: 'bolt', name: 'Hexfire Lance', cd: 5, range: 330, power: 125 },
+    desc: 'An undead arcane mage who hurls a lance of green hexfire at the closest enemy, again and again.' },
+  { id: 'rennet', name: 'Rennet', cls: 'Marksman', roles: ['Carry', 'Mid'], tags: ['poke', 'siege'], color: '#5a7a3a', siege: 1.25,
+    ab: { k: 'nuke', name: 'Rockslide', cd: 9, range: 260, radius: 70, power: 95 },
+    desc: 'A goat slinger who whirls a fistful of stones onto a cluster of enemies. Tears down towers fast.' },
+  { id: 'vell', name: 'Vell', cls: 'Marksman', roles: ['Carry'], tags: ['pick', 'safe'], color: '#3f6a4a',
+    ab: { k: 'bolt', name: 'Stoop', cd: 7, range: 370, power: 135 },
+    desc: 'A hooded falconer whose hawk dives on the nearest enemy from long range.' },
+  { id: 'clatterclaw', name: 'Clatterclaw', cls: 'Tank', roles: ['Top', 'Support'], tags: ['engage', 'frontline'], color: '#d9543a',
+    ab: { k: 'slam', name: 'Teapot Tumble', cd: 12, range: 210, radius: 85, stun: 1.1, power: 75 },
+    desc: 'A hermit crab in a porcelain teapot that cannonballs onto the biggest cluster and stuns everyone it lands on.' },
+  { id: 'ursel', name: 'Ursel', cls: 'Fighter', roles: ['Jungle', 'Top'], tags: ['engage', 'dive'], color: '#c0392b',
+    ab: { k: 'dash', name: 'Timber!', cd: 10, range: 230, power: 95, stun: 0.8 },
+    desc: 'A lumberjack bear who charges in and chops a target down, knocking them flat.' },
+  { id: 'chime', name: 'Chime', cls: 'Support', roles: ['Support', 'Mid'], tags: ['engage', 'pick'], color: '#c98a3a',
+    ab: { k: 'root', name: 'Toll the Bell', cd: 11, range: 285, dur: 2.0, power: 60, aoe: 80 },
+    desc: 'A living temple bell whose toll rings out and roots every enemy in an area.' },
+  { id: 'fizzle', name: 'Fizzle', cls: 'Mage', roles: ['Mid'], tags: ['scaling', 'zone'], color: '#e04fd0', scale: 1.3,
+    ab: { k: 'field', name: 'Volatile Flask', cd: 12, range: 225, radius: 95, power: 48, dur: 4 },
+    desc: 'A young alchemist who smashes a flask into a fizzing puddle that burns anyone standing in it. Gets much stronger with gold.' },
+  { id: 'gloam', name: 'Gloam', cls: 'Support', roles: ['Support', 'Mid'], tags: ['peel', 'sustain'], color: '#2f4a6b',
+    ab: { k: 'shield', name: 'Beacon', cd: 6, range: 270, power: 330 },
+    desc: 'An old lighthouse keeper who swings his lantern beam onto the ally in the most danger, shielding them.' },
 ];
 const CHAMP = Object.fromEntries(CHAMPS.map(c => [c.id, c]));
 
@@ -160,9 +190,12 @@ function makeRoster(rng, used) {
 }
 
 // ---------------- Draft ----------------
-// 10 champions and no bans: the two teams split the whole roster in a snake draft.
+// 20 champions: 3 bans and 5 picks per side (bans, picks, bans, picks). No champion can be taken twice.
 const DRAFT_ORDER = [
-  ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+  ['ban', 0], ['ban', 1], ['ban', 0], ['ban', 1],
+  ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+  ['ban', 1], ['ban', 0],
+  ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
 ];
 function newDraft() { return { bans: [[], []], picks: [[], []], step: 0 }; }
 function available(d) { const taken = new Set([...d.bans[0], ...d.bans[1], ...d.picks[0], ...d.picks[1]]); return CHAMPS.filter(c => !taken.has(c.id)); }
