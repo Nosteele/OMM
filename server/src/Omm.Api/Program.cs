@@ -15,6 +15,7 @@ builder.Services.AddSingleton<SimRunner>();
 builder.Services.AddSingleton<LeagueClock>();
 builder.Services.AddSingleton<DraftCatalog>();
 builder.Services.AddSingleton<LeagueService>();
+builder.Services.AddSingleton<Tutorial>();
 builder.Services.AddHostedService<LeagueTicker>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 
@@ -43,7 +44,7 @@ api.MapPost("/clubs", async (NewClub body, Market m, LeagueService league) =>
     if (string.IsNullOrEmpty(name) || name.Length > 40) return Results.BadRequest(new { error = "bad_name" });
     var club = await m.CreateClub(name);
     if (club is null) return Results.Conflict(new { error = "name_taken" });
-    await league.Join(club.Id);   // takes a CPU seat early in the week, else joins at the next draw
+    await league.Join(club.Id);   // a Starter League vs 7 CPU clubs for the rest of the week, then the next weekly draw
     return Results.Created($"/api/clubs/{club.Id}", club);
 });
 
@@ -71,6 +72,17 @@ api.MapPut("/clubs/{id:guid}/lineup", async (Guid id, LineupRequest body, Market
     if (await league.LockedUntil(id) is { } k) return Locked(k);
     var r = await m.SetLineup(id, body.PlayerIds);
     return r.Error is null ? Results.Ok(r.Club) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
+});
+
+// New-manager tutorial: steps come from the club's real state; `seen` marks a step read or skipped, `done` ends it.
+api.MapGet("/clubs/{id:guid}/tutorial", async (Guid id, Tutorial t) =>
+    await t.Get(id) is { } v ? Results.Ok(v) : Results.NotFound());
+
+api.MapPut("/clubs/{id:guid}/tutorial", async (Guid id, TutorialUpdate body, Tutorial t) =>
+{
+    var (v, error) = await t.Update(id, body);
+    return error is not null ? Results.BadRequest(new { error, message = "Unknown tutorial step." })
+        : v is null ? Results.NotFound() : Results.Ok(v);
 });
 
 // Matches. 'cpu' now; 'pvp' answers 501 until online play exists.

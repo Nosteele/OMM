@@ -16,12 +16,13 @@ public record FixtureInfo(Guid Id, Guid LeagueId, string Stage, int Round, int G
     FixtureSide Home, FixtureSide Away, int? Winner, int? HomeKills, int? AwayKills, int? HomeTowers, int? AwayTowers, int? DurationS);
 public record FixtureDetail(FixtureInfo Fixture, JsonNode? Input);
 public record LeagueView(Guid Id, string Name, int Tier, string TierName, SplitInfo Split, SeatInfo[] Seats, TableRow[] Table,
-    FixtureInfo[] Fixtures);
+    FixtureInfo[] Fixtures, bool Starter);
 public record ClubLeague(SplitInfo? Split, bool InLeague, string? Message, int Tier, string TierName, LeagueView? League,
-    bool Revealed, FixtureInfo? Next, DateTimeOffset? LocksAt, int Balance, GamePlan GamePlan, DraftPlan? DraftPlan);
+    bool Revealed, FixtureInfo? Next, DateTimeOffset? LocksAt, int Balance, GamePlan GamePlan, DraftPlan? DraftPlan,
+    bool Starter, DateTimeOffset? NextDrawAt);
 public record LadderTier(int Tier, string Name, int Leagues, int Clubs, int CpuSeats);
 public record LadderInfo(SplitInfo? Split, DateTimeOffset Now, LadderTier[] Tiers);
-public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins);
+public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins, bool Starter);
 public record LedgerEntry(int Amount, string Reason, DateTimeOffset At);
 public record ClubHistory(SplitResult[] Splits, LedgerEntry[] Ledger);
 
@@ -81,7 +82,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
 
         if (await SimDue(conn, split, now, ct)) return true;
 
-        if (split.State == "regular" && await Count(conn, "select count(*) from fixtures f join leagues l on l.id = f.league_id where l.split_id = @s and f.stage = 'regular' and f.status = 'scheduled'", split.Id) == 0)
+        if (split.State == "regular" && await Count(conn, "select count(*) from fixtures f join leagues l on l.id = f.league_id where l.split_id = @s and not l.starter and f.stage = 'regular' and f.status = 'scheduled'", split.Id) == 0)
         {
             await SeedPlayoffs(conn, split);
             return true;
@@ -409,10 +410,11 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         return list;
     }
 
-    static async Task<List<Guid>> LeaguesOf(NpgsqlConnection conn, NpgsqlTransaction? tx, int split)
+    /// The Split's leagues. `ladderOnly` leaves out Starter Leagues (no playoffs, no promotion or relegation).
+    static async Task<List<Guid>> LeaguesOf(NpgsqlConnection conn, NpgsqlTransaction? tx, int split, bool ladderOnly = false)
     {
         var ids = new List<Guid>();
-        await using var cmd = new NpgsqlCommand("select id from leagues where split_id = @s order by tier, number", conn, tx);
+        await using var cmd = new NpgsqlCommand($"select id from leagues where split_id = @s {(ladderOnly ? "and not starter" : "")} order by tier, number", conn, tx);
         cmd.Parameters.AddWithValue("s", split);
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync()) ids.Add(r.GetGuid(0));
@@ -423,7 +425,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
     {
         await using var tx = await conn.BeginTransactionAsync();
         var kickoff = Ladder.At(split.StartsAt, Ladder.Semis, Tz);
-        foreach (var league in await LeaguesOf(conn, tx, split.Id))
+        foreach (var league in await LeaguesOf(conn, tx, split.Id, ladderOnly: true))
         {
             var t = Ladder.Standings(await RegularGames(conn, tx, league));
             for (var g = 1; g <= Ladder.Games("semi"); g++)
@@ -467,7 +469,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
     {
         var any = false;
         var kickoff = Ladder.At(split.StartsAt, Ladder.Finals, Tz);
-        foreach (var league in await LeaguesOf(conn, null, split.Id))
+        foreach (var league in await LeaguesOf(conn, null, split.Id, ladderOnly: true))
         {
             if (await Count(conn, "select count(*) from fixtures where league_id = @s and stage = 'final'", league) > 0) continue;
             var s1 = await SeriesWinner(conn, league, "semi", 1);
@@ -492,7 +494,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         await using var tx = await conn.BeginTransactionAsync();
         var seasonEnd = split.Week >= Ladder.SplitsPerSeason;
         int bottomTier;
-        await using (var cmd = new NpgsqlCommand("select coalesce(max(tier), 0) from leagues where split_id = @s", conn, tx))
+        await using (var cmd = new NpgsqlCommand("select coalesce(max(tier), 0) from leagues where split_id = @s and not starter", conn, tx))
         {
             cmd.Parameters.AddWithValue("s", split.Id);
             bottomTier = Convert.ToInt32(await cmd.ExecuteScalarAsync());
@@ -500,6 +502,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
 
         foreach (var league in await LeaguesOf(conn, tx, split.Id))
         {
+            if (await IsStarter(conn, tx, league)) { await StarterRollover(conn, tx, split, league); continue; }
             var tier = await TierOfLeague(conn, tx, league);
             var seats = new Dictionary<int, Seat>();
             await using (var cmd = new NpgsqlCommand("select seat, club_id from league_seats where league_id = @l", conn, tx))
@@ -671,8 +674,9 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
     // Managers: joining, being seen, locks, game plan
     // =====================================================================================================
 
-    /// A new club joins the ladder. Monday to Wednesday of a running Split it takes over a CPU seat in the bottom tier
-    /// (keeping that seat's results so far); otherwise it enters the next Monday draw.
+    /// A new club joins the ladder. Its first Split is a Starter League against 7 CPU clubs, shortened to fit what is left
+    /// of the week; it enters a real league (bottom tier) at the next weekly draw. With no Split running yet, or too late on
+    /// Sunday for even one round, it simply waits for the next draw.
     public async Task Join(Guid clubId)
     {
         await using var conn = await db.OpenConnectionAsync();
@@ -684,8 +688,120 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             cmd.Parameters.AddWithValue("now", Now);
             await cmd.ExecuteNonQueryAsync();
         }
-        await TryTakeover(conn, tx, clubId);
+        await StartStarter(conn, tx, clubId);
         await tx.CommitAsync();
+    }
+
+    const long StarterLockKey = 0x0_4D4D_5354;   // "OMST": numbers Starter Leagues one at a time
+    const int StarterNumberBase = 1_000_000;     // keeps Starter League numbers clear of the bottom tier's own leagues
+
+    /// Opens a Starter League for a brand-new club in the running Split (or in next week's, if it is already drawn):
+    /// the club plus 7 CPU clubs from soft to strong, a round robin cut to the rounds that fit before Sunday's rollover.
+    async Task StartStarter(NpgsqlConnection conn, NpgsqlTransaction tx, Guid clubId)
+    {
+        var split = await LatestSplit(conn, tx);
+        var now = Now;
+        if (split is null || split.State == "closed" || now >= split.EndsAt) return;
+        await using (var cmd = new NpgsqlCommand("select count(*) from league_seats where split_id = @s and club_id = @c", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("s", split.Id);
+            cmd.Parameters.AddWithValue("c", clubId);
+            if ((long)(await cmd.ExecuteScalarAsync())! > 0) return;
+        }
+        var kickoffs = Ladder.StarterKickoffs(split.StartsAt, now, Tz);
+        if (kickoffs.Length == 0) return;
+
+        await using (var cmd = new NpgsqlCommand("select pg_advisory_xact_lock(@k)", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("k", StarterLockKey);
+            await cmd.ExecuteScalarAsync();
+        }
+        Guid leagueId;
+        await using (var cmd = new NpgsqlCommand(@"insert into leagues (split_id, tier, number, starter)
+            values (@s, @t, (select coalesce(max(number), @base) + 1 from leagues where split_id = @s and starter), true) returning id", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("s", split.Id);
+            cmd.Parameters.AddWithValue("t", (short)Ladder.Bottom);
+            cmd.Parameters.AddWithValue("base", StarterNumberBase);
+            leagueId = (Guid)(await cmd.ExecuteScalarAsync())!;
+        }
+        var rng = new Random(clubId.GetHashCode());
+        var mySeat = rng.Next(Ladder.Seats);
+        var targets = Ladder.StarterCpuOvr.OrderBy(_ => rng.Next()).ToArray();
+        var names = CpuNames.OrderBy(_ => rng.Next()).ToArray();
+        for (int seat = 0, cpu = 0; seat < Ladder.Seats; seat++)
+        {
+            var human = seat == mySeat;
+            await using var cmd = new NpgsqlCommand(@"insert into league_seats (league_id, split_id, seat, pot, club_id, cpu_name, cpu_lineup)
+                values (@l, @s, @seat, @pot, @c, @n, @cl)", conn, tx);
+            cmd.Parameters.AddWithValue("l", leagueId);
+            cmd.Parameters.AddWithValue("s", split.Id);
+            cmd.Parameters.AddWithValue("seat", (short)seat);
+            cmd.Parameters.AddWithValue("pot", (short)(seat + 1));
+            cmd.Parameters.Add(new NpgsqlParameter("c", NpgsqlDbType.Uuid) { Value = human ? clubId : DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("n", NpgsqlDbType.Text) { Value = human ? DBNull.Value : names[cpu] + " CPU" });
+            cmd.Parameters.Add(new NpgsqlParameter("cl", NpgsqlDbType.Array | NpgsqlDbType.Uuid)
+                { Value = human ? DBNull.Value : await CpuFive(conn, tx, targets[cpu], null) });
+            await cmd.ExecuteNonQueryAsync();
+            if (!human) cpu++;
+        }
+        var rounds = Ladder.RoundRobin();
+        for (var r = 0; r < kickoffs.Length; r++)
+            for (var m = 0; m < rounds[r].Length; m++)
+                await InsertFixture(conn, tx, leagueId, "regular", r + 1, m + 1, kickoffs[r], rounds[r][m].Home, rounds[r][m].Away);
+        log.LogInformation("Starter League for club {Club}: {Rounds} rounds", clubId, kickoffs.Length);
+    }
+
+    static async Task<bool> IsStarter(NpgsqlConnection conn, NpgsqlTransaction? tx, Guid league)
+    {
+        await using var cmd = new NpgsqlCommand("select starter from leagues where id = @l", conn, tx);
+        cmd.Parameters.AddWithValue("l", league);
+        return (bool)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    /// End of a Starter League: paid like the bottom tier (place payout, tier income, wages), no playoffs, and the club
+    /// goes into the next draw ranked with the bottom tier (behind clubs that finished a real league there, then by strength).
+    async Task StarterRollover(NpgsqlConnection conn, NpgsqlTransaction tx, SplitInfo split, Guid league)
+    {
+        Guid? club = null; int seatNo = -1;
+        await using (var cmd = new NpgsqlCommand("select seat, club_id from league_seats where league_id = @l and club_id is not null", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("l", league);
+            await using var r = await cmd.ExecuteReaderAsync();
+            if (await r.ReadAsync()) { seatNo = r.GetInt16(0); club = r.GetGuid(1); }
+        }
+        if (club is not { } id) return;
+        var table = Ladder.Standings(await RegularGames(conn, tx, league));
+        var place = Array.FindIndex(table, r => r.Seat == seatNo) + 1;
+        var row = table[place - 1];
+        const int tier = Ladder.Bottom;
+        var coins = 0;
+        async Task Pay(int amount, string reason) { await Credit(conn, tx, id, split.Id, amount, reason); coins += amount; }
+        await Pay(Ladder.Payout(tier, place), $"Starter League payout, {Ordinal(place)}");
+        await Pay(Ladder.TierIncome[tier], "Starter League income");
+        int payroll;
+        await using (var cmd = new NpgsqlCommand("select coalesce(sum(wage), 0) from players where club_id = @c", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("c", id);
+            payroll = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+        await Pay(-(payroll / Ladder.SplitsPerSeason), "Wages");
+        await using (var cmd = new NpgsqlCommand(@"
+            insert into club_ladder (club_id, tier, shield, last_place) values (@c, @t, false, null)
+            on conflict (club_id) do update set tier = excluded.tier, shield = false, last_place = null, updated_at = now();
+            insert into split_results (split_id, club_id, tier, league_id, place, wins, losses, move, coins, starter)
+            values (@s, @c, @t, @l, @p, @w, @lo, 'stay', @coins, true) on conflict do nothing;", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("c", id);
+            cmd.Parameters.AddWithValue("t", (short)tier);
+            cmd.Parameters.AddWithValue("s", split.Id);
+            cmd.Parameters.AddWithValue("l", league);
+            cmd.Parameters.AddWithValue("p", (short)place);
+            cmd.Parameters.AddWithValue("w", (short)row.Wins);
+            cmd.Parameters.AddWithValue("lo", (short)row.Losses);
+            cmd.Parameters.AddWithValue("coins", coins);
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 
     async Task TryTakeover(NpgsqlConnection conn, NpgsqlTransaction tx, Guid clubId)
@@ -697,8 +813,8 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             update league_seats s set club_id = @c, cpu_name = null, cpu_lineup = null
             where (s.league_id, s.seat) = (
               select s2.league_id, s2.seat from league_seats s2 join leagues l on l.id = s2.league_id
-              where s2.split_id = @s and s2.club_id is null
-                and l.tier = (select max(tier) from leagues where split_id = @s)
+              where s2.split_id = @s and s2.club_id is null and not l.starter
+                and l.tier = (select max(tier) from leagues where split_id = @s and not starter)
                 and not exists (select 1 from league_seats x where x.split_id = @s and x.club_id = @c)
               order by (select count(*) from league_seats h where h.league_id = s2.league_id and h.club_id is not null) desc, l.number, s2.seat
               limit 1 for update of s2)
@@ -846,7 +962,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         if (split is not null)
         {
             await using var cmd = new NpgsqlCommand(@"select l.tier, count(distinct l.id), count(s.club_id), count(*) filter (where s.club_id is null)
-                from leagues l join league_seats s on s.league_id = l.id where l.split_id = @s group by l.tier order by l.tier", conn);
+                from leagues l join league_seats s on s.league_id = l.id where l.split_id = @s and not l.starter group by l.tier order by l.tier", conn);
             cmd.Parameters.AddWithValue("s", split.Id);
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
@@ -863,14 +979,14 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
 
     async Task<LeagueView?> League(NpgsqlConnection conn, Guid id)
     {
-        int tier, number; SplitInfo split;
-        await using (var cmd = new NpgsqlCommand(@"select l.tier, l.number, s.id, se.number, s.week, s.state, s.starts_at, s.ends_at
+        int tier, number; SplitInfo split; bool starter;
+        await using (var cmd = new NpgsqlCommand(@"select l.tier, l.number, s.id, se.number, s.week, s.state, s.starts_at, s.ends_at, l.starter
             from leagues l join splits s on s.id = l.split_id join seasons se on se.id = s.season_id where l.id = @l", conn))
         {
             cmd.Parameters.AddWithValue("l", id);
             await using var r = await cmd.ExecuteReaderAsync();
             if (!await r.ReadAsync()) return null;
-            tier = r.GetInt16(0); number = r.GetInt32(1); split = ReadSplit(r, 2);
+            tier = r.GetInt16(0); number = r.GetInt32(1); split = ReadSplit(r, 2); starter = r.GetBoolean(8);
         }
         var seats = new SeatInfo[Ladder.Seats];
         await using (var cmd = new NpgsqlCommand(@"select s.seat, s.pot, s.club_id, coalesce(c.name, s.cpu_name, 'CPU')
@@ -891,15 +1007,17 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         var rows = Ladder.Standings(games).Select((r, i) =>
         {
             var s = seats[r.Seat];
-            var zone = i < 4 ? "playoffs" : (tier < bottom && i >= Ladder.Seats - 2) ? "down" : "";
+            var zone = starter ? "" : i < 4 ? "playoffs" : (tier < bottom && i >= Ladder.Seats - 2) ? "down" : "";
             return new TableRow(i + 1, r.Seat, s.ClubId, s.Name, s.Cpu, r.Wins, r.Losses, r.Points, r.KillDiff, zone);
         }).ToArray();
-        return new(id, $"{Ladder.TierName(tier)} League {number}", tier, Ladder.TierName(tier), split, seats, rows, fixtures);
+        return starter
+            ? new(id, "Starter League", tier, "Starter", split, seats, rows, fixtures, true)
+            : new(id, $"{Ladder.TierName(tier)} League {number}", tier, Ladder.TierName(tier), split, seats, rows, fixtures, false);
     }
 
     static async Task<int> BottomTier(NpgsqlConnection conn, int split)
     {
-        await using var cmd = new NpgsqlCommand("select coalesce(max(tier), 0) from leagues where split_id = @s", conn);
+        await using var cmd = new NpgsqlCommand("select coalesce(max(tier), 0) from leagues where split_id = @s and not starter", conn);
         cmd.Parameters.AddWithValue("s", split);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
@@ -975,21 +1093,25 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             cmd.Parameters.AddWithValue("c", clubId);
             leagueId = await cmd.ExecuteScalarAsync() as Guid?;
         }
+        // The next draw is at the running Split's rollover (Sunday 23:00), or this one if it hasn't started yet.
+        DateTimeOffset? nextDraw = split is null ? null : Now < split.StartsAt ? null : split.EndsAt;
         if (split is null || leagueId is null)
-            return new(split, false, "You'll be placed in a league at the next draw (Monday 00:00 league time).", tier, Ladder.TierName(tier),
-                null, true, null, null, balance, plan, draft);
+            return new(split, false, "You'll be placed in a league at the next draw (Sunday 23:00 league time).", tier, Ladder.TierName(tier),
+                null, true, null, null, balance, plan, draft, false, nextDraw);
         var view = (await League(conn, leagueId.Value))!;
         var mine = view.Fixtures.Where(f => f.Status == "scheduled" && (f.Home.ClubId == clubId || f.Away.ClubId == clubId))
             .OrderBy(f => f.KickoffAt).FirstOrDefault();
-        return new(split, true, null, view.Tier, view.TierName, view, seen == split.Id, mine,
-            mine?.KickoffAt - TimeSpan.FromMinutes(O.LockMinutes), balance, plan, draft);
+        // A Starter League has no draw to reveal: the tutorial introduces it instead.
+        return new(split, true, view.Starter ? "Your Starter League: you and 7 CPU clubs. After it ends you join the next weekly draw." : null,
+            view.Tier, view.TierName, view, view.Starter || seen == split.Id, mine,
+            mine?.KickoffAt - TimeSpan.FromMinutes(O.LockMinutes), balance, plan, draft, view.Starter, split.EndsAt);
     }
 
     public async Task<ClubHistory> History(Guid clubId)
     {
         await using var conn = await db.OpenConnectionAsync();
         var splits = new List<SplitResult>();
-        await using (var cmd = new NpgsqlCommand(@"select se.number, s.week, r.tier, r.place, r.wins, r.losses, r.move, r.coins
+        await using (var cmd = new NpgsqlCommand(@"select se.number, s.week, r.tier, r.place, r.wins, r.losses, r.move, r.coins, r.starter
             from split_results r join splits s on s.id = r.split_id join seasons se on se.id = s.season_id
             where r.club_id = @c order by s.starts_at desc limit 40", conn))
         {
@@ -997,7 +1119,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
                 splits.Add(new(r.GetInt32(0), r.GetInt16(1), r.GetInt16(2), Ladder.TierName(r.GetInt16(2)), r.GetInt16(3), r.GetInt16(4),
-                    r.GetInt16(5), r.GetString(6), r.GetInt32(7)));
+                    r.GetInt16(5), r.GetString(6), r.GetInt32(7), r.GetBoolean(8)));
         }
         var ledger = new List<LedgerEntry>();
         await using (var cmd = new NpgsqlCommand("select amount, reason, created_at from club_ledger where club_id = @c order by id desc limit 30", conn))

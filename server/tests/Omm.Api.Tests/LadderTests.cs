@@ -67,4 +67,29 @@ public class LadderTests
         Assert.Equal(2000, Ladder.Payout(6, 1));
         Assert.True(Ladder.Payout(3, 4) > Ladder.Payout(3, 5));
     }
+
+    [Fact]
+    public void Starter_league_fits_the_rest_of_the_week()
+    {
+        var tz = Ladder.Zone("America/New_York");
+        var week = DateTimeOffset.Parse("2030-01-07T05:00:00Z");   // Monday 00:00 EST
+        DateTimeOffset Local(int day, int hour, int min = 0) => week.AddDays(day).AddHours(hour).AddMinutes(min);
+
+        // Before Monday noon: a full round robin, 12:00 and 20:00 from Monday to Thursday noon.
+        var full = Ladder.StarterKickoffs(week, Local(0, 1), tz);
+        Assert.Equal(7, full.Length);
+        Assert.Equal(Local(0, 12), full[0]);
+        Assert.Equal(Local(3, 12), full[6]);
+        // Drawn before the week starts (created after Sunday's rollover): the same full week.
+        Assert.Equal(full, Ladder.StarterKickoffs(week, week.AddMinutes(-30), tz));
+        // Less than 15 minutes' notice skips that slot.
+        Assert.Equal(Local(0, 20), Ladder.StarterKickoffs(week, Local(0, 11, 50), tz)[0]);
+        // Friday night: cut to the 4 weekend slots.
+        Assert.Equal(new[] { Local(5, 12), Local(5, 20), Local(6, 12), Local(6, 20) }, Ladder.StarterKickoffs(week, Local(4, 21), tz));
+        // Sunday afternoon: fewer than 3 slots left, so 3 rounds an hour apart.
+        Assert.Equal(new[] { Local(6, 16), Local(6, 17), Local(6, 18) }, Ladder.StarterKickoffs(week, Local(6, 15), tz));
+        // Sunday 21:00: only the 22:00 round fits before the rollover. 21:50: nothing, the club waits for the draw.
+        Assert.Equal(new[] { Local(6, 22) }, Ladder.StarterKickoffs(week, Local(6, 21), tz));
+        Assert.Empty(Ladder.StarterKickoffs(week, Local(6, 21, 50), tz));
+    }
 }
