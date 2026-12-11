@@ -9,6 +9,7 @@ builder.Services.AddSingleton(NpgsqlDataSource.Create(connString));
 builder.Services.Configure<MarketRules>(builder.Configuration.GetSection("Market"));
 builder.Services.AddSingleton<Market>();
 builder.Services.AddSingleton<Matches>();
+builder.Services.AddSingleton<PlayerStats>();
 builder.Services.Configure<SimOptions>(builder.Configuration.GetSection("Sim"));
 builder.Services.Configure<LeagueOptions>(builder.Configuration.GetSection("League"));
 builder.Services.AddSingleton<SimRunner>();
@@ -17,6 +18,7 @@ builder.Services.AddSingleton<DraftCatalog>();
 builder.Services.AddSingleton<LeagueService>();
 builder.Services.AddSingleton<Tutorial>();
 builder.Services.AddHostedService<LeagueTicker>();
+builder.Services.AddHostedService<StatsBackfill>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 
 var app = builder.Build();
@@ -37,6 +39,10 @@ api.MapGet("/champions", async (string? role, Market m) => Results.Ok(await m.Ch
 
 api.MapGet("/players/{id:guid}", async (Guid id, Market m) =>
     await m.Player(id) is { } p ? Results.Ok(p) : Results.NotFound());
+
+// Player profile: career totals, Seasons, champions, clubs and recent games, from recorded matches. scope=all|league|friendly.
+api.MapGet("/players/{id:guid}/career", async (Guid id, string? scope, PlayerStats s) =>
+    await s.Career(id, scope) is { } c ? Results.Ok(c) : Results.NotFound());
 
 // Clubs. No auth yet: these are dev endpoints until accounts exist (Sign in with Apple/Google).
 api.MapGet("/clubs", async (Market m) => Results.Ok(await m.Clubs()));

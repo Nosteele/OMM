@@ -349,8 +349,8 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         await using var tx = await conn.BeginTransactionAsync(ct);
         await using (var cmd = new NpgsqlCommand(@"update fixtures set status = 'done', winner = @w, home_kills = @hk, away_kills = @ak,
                 home_towers = @ht, away_towers = @at, duration_s = @d, home_club_id = @hc, away_club_id = @ac, home_name = @hn, away_name = @an,
-                input = @in, played_at = now()
-            where id = @id and status = 'scheduled'", conn, tx))
+                input = @in, played_at = now(), stats_done = true
+            where id = @id and status = 'scheduled' returning played_at", conn, tx))
         {
             cmd.Parameters.AddWithValue("id", g.Id);
             cmd.Parameters.AddWithValue("w", (short)o.Winner);
@@ -364,7 +364,10 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             cmd.Parameters.AddWithValue("hn", home.Name);
             cmd.Parameters.AddWithValue("an", away.Name);
             cmd.Parameters.Add(new NpgsqlParameter("in", NpgsqlDbType.Jsonb) { Value = o.Input.ToJsonString() });
-            if (await cmd.ExecuteNonQueryAsync(ct) == 0) { await tx.RollbackAsync(ct); return; }
+            if (await cmd.ExecuteScalarAsync(ct) is not DateTime playedAt) { await tx.RollbackAsync(ct); return; }
+            // Player profiles: every player's line from this game, both sides (CPU seats too).
+            await PlayerStats.Record(conn, tx, g.Id, null, g.Stage == "regular" ? "league" : "playoff", split.Id,
+                [new(home.ClubId, home.Name), new(away.ClubId, away.Name)], o.Winner, o.DurationS, playedAt, o.Lines);
         }
         var winner = o.Winner == 0 ? home : away;
         if (winner.ClubId is { } wid)

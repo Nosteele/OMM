@@ -75,6 +75,37 @@
            background: var(--panel); border-radius: 16px 16px 0 0; padding: 16px 16px 24px; z-index: 21; transition: transform .2s ease; }
   .sheet.open { transform: translate(-50%, 0); }
   .sheet h2 { margin: 0; font-size: 20px; }
+  /* player sheet: sections switched by a pixel tab bar pinned to the bottom of the sheet */
+  .sheet.player { padding-bottom: 0; display: flex; flex-direction: column; height: 88vh; overflow: hidden; }
+  .sheet.player .ph { flex: none; }
+  .sheet.player .pbody { flex: 1; overflow-y: auto; padding-bottom: 14px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; -webkit-overflow-scrolling: touch; }
+  .pnav { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 -16px; background: var(--panel2); border-top: 2px solid #0b0e13;
+    box-shadow: inset 0 2px 0 var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .pnav button { border: 0; border-radius: 0; background: none; color: var(--dim); font-size: 11px; padding: 8px 2px 7px; display: flex; flex-direction: column;
+    align-items: center; gap: 3px; letter-spacing: .03em; text-transform: uppercase; font-weight: 700; }
+  .pnav button svg { width: 20px; height: 20px; shape-rendering: crispEdges; }
+  .pnav button.on { color: var(--accent); background: var(--panel); box-shadow: inset 0 3px 0 var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 4px; }
+  .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 6px 4px; text-align: center; box-shadow: inset 0 -2px 0 #0b0e13; }
+  .kpi b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  table.pt { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  table.pt th { color: var(--dim); font-weight: 600; font-size: 10px; text-transform: uppercase; text-align: right; padding: 4px 3px; border-bottom: 1px solid var(--line); }
+  table.pt td { text-align: right; padding: 6px 3px; border-bottom: 1px solid var(--line); }
+  table.pt th:first-child, table.pt td:first-child { text-align: left; }
+  .stint { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; margin: 6px 0; background: var(--panel2); border: 1px solid var(--line);
+    border-left: 4px solid var(--accent); border-radius: 4px; }
+  .stint.cpu { border-left-color: var(--dim); } .stint.past { border-left-color: #4a5468; }
+  .stint .rt { text-align: right; font-variant-numeric: tabular-nums; }
+  .crow { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .wbar { height: 6px; background: var(--bad); border-radius: 0; margin-top: 4px; overflow: hidden; image-rendering: pixelated; }
+  .wbar > i { display: block; height: 100%; background: var(--good); }
+  .grow { display: grid; grid-template-columns: 6px 32px 1fr auto; gap: 9px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .grow .wl { display: block; width: 6px; align-self: stretch; min-height: 32px; }
+  .grow.tap { cursor: pointer; } .grow.tap:active { background: var(--panel2); }
+  .itm { display: inline-block; font-size: 10px; color: var(--dim); background: var(--bg); border: 1px solid var(--line); padding: 0 4px; margin: 2px 2px 0 0; border-radius: 2px; }
+  .itm.t3 { color: var(--warn); border-color: #6b5420; }
+  .pempty { color: var(--dim); text-align: center; padding: 28px 12px; font-size: 13px; }
   .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 12px 0; }
   .stat { font-size: 12px; }
   .stat .row { justify-content: space-between; }
@@ -389,7 +420,7 @@ function wireWelcome(root, onDone) {
   return input;
 }
 $('newClub').onclick = () => {
-  $('sheet').innerHTML = welcomeHtml();
+  $('sheet').classList.remove('player'); $('sheet').innerHTML = welcomeHtml();
   const input = wireWelcome($('sheet'), closeSheet);
   $('scrim').classList.add('open'); $('sheet').classList.add('open'); input.focus();
 };
@@ -493,7 +524,7 @@ $('teamPlay').onclick = () => setView('match');
 
 function openSlotPicker(role) {
   const c = state.club, cur = c.lineup[ROLES.indexOf(role)];
-  $('sheet').innerHTML = `<h2>Starting ${role}</h2><div class="sub">Pick who starts. The rest sit on the bench.</div>
+  $('sheet').classList.remove('player'); $('sheet').innerHTML = `<h2>Starting ${role}</h2><div class="sub">Pick who starts. The rest sit on the bench.</div>
     <ul class="list" style="padding:8px 0 0" id="pickList">${c.roster.filter(p => p.role === role).map(p => rowHtml(p, { contract: true, club: c.id }).replace('<li class="p"', `<li class="p" style="${p.id === cur ? 'background:var(--panel2);border-radius:10px' : ''}"`)).join('')}</ul>
     <div class="sub" style="margin-top:8px">Highlighted: current starter. Long list? Release players from their card.</div>`;
   $('pickList').onclick = async e => { const li = e.target.closest('li.p'); if (li) { await makeStarter(li.dataset.id); closeSheet(); } };
@@ -561,7 +592,8 @@ $('leaveMatch').onclick = () => {
 };
 async function reportResult(m, r) {
   if (state.reported) return; state.reported = true;
-  const body = { winner: r.winner, homeKills: r.kills[0], awayKills: r.kills[1], homeTowers: r.towers[0], awayTowers: r.towers[1], durationS: r.durationS };
+  const body = { winner: r.winner, homeKills: r.kills[0], awayKills: r.kills[1], homeTowers: r.towers[0], awayTowers: r.towers[1], durationS: r.durationS,
+    players: r.lines ? r.lines.filter(l => l.team === 0) : null };
   try {
     const s = await api(`/clubs/${m.home.clubId}/matches/${m.id}/result`, { method: 'POST', body: JSON.stringify(body) });
     $('arenaNote').textContent = s.result === 'W' ? 'Win recorded' : 'Loss recorded';
@@ -707,16 +739,88 @@ function goFreeAgents(role) {
 }
 
 // ---------- player sheet ----------
-async function openPlayer(id) {
-  const p = await api('/players/' + id);
-  state.player = p; state.seasons = 1;
+// Four sections behind a tab bar pinned to the bottom of the sheet: Overview (card, contract, sign/release), Career
+// (totals, Seasons, team history), Champions (per-champion record) and Matches (latest games; league ones replay).
+// Career numbers come from recorded matches (GET /players/{id}/career): nothing hidden is shown.
+const PTABS = [['overview', 'Overview'], ['career', 'Career'], ['champs', 'Champions'], ['games', 'Matches']];
+// 10x10 pixel icons (one string per row, # = filled).
+const PICONS = {
+  overview: ['..####....', '.######...', '.######...', '..####....', '...##.....', '.######...', '########..', '########..', '########..', '..........'],
+  career:   ['..........', '.#######..', '.#.....#..', '.#######..', '.#.....#..', '.#######..', '.#.....#..', '.#######..', '..........', '..........'],
+  champs:   ['....#.....', '...###....', '...###....', '...###....', '...###....', '...###....', '.#######..', '....#.....', '...###....', '..........'],
+  games:    ['#########.', '#.......#.', '#.##.##.#.', '#.......#.', '#.#####.#.', '#.......#.', '#########.', '...###....', '.#######..', '..........'],
+};
+const picon = k => `<svg viewBox="0 0 10 10" aria-hidden="true">${PICONS[k].map((row, y) => [...row].map((c, x) => c === '#' ? `<rect x="${x}" y="${y}" width="1" height="1" fill="currentColor"/>` : '').join('')).join('')}</svg>`;
+let GAME_DATA = null;   // champions.json: champion and item names
+const gameData = async () => GAME_DATA || (GAME_DATA = await fetch('/champions.json').then(r => r.json()).then(d => ({
+  champs: Object.fromEntries(d.champions.map(c => [c.id, c])), items: Object.fromEntries((d.items || []).map(i => [i.id, i])) })));
+const simChampName = id => GAME_DATA?.champs[id]?.name || id;
+function champArt(id, size = 32) {
+  const c = GAME_DATA?.champs[id];
+  return `<span class="dp-art" style="--bgc:${c ? c.color + '55' : 'var(--panel2)'};width:${size}px;height:${size}px;border-radius:4px">${window.SPR && SPR.has(id) ? `<img src="${SPR.champ(id).url}" alt="">` : esc((c?.name || '?')[0])}</span>`;
+}
+const pct = n => `${n}%`;
+const mins = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const day = d => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
+const seasonName = s => s == null ? 'Before the league' : `Season ${s}`;
+const KIND = { league: 'League', playoff: 'Playoffs', friendly: 'Friendly' };
+
+async function openPlayer(id, tab = 'overview') {
+  const [p] = await Promise.all([api('/players/' + id), gameData().catch(() => null)]);
+  state.player = p; state.seasons = 1; state.ptab = tab; state.pscope = state.pscope || 'all'; state.career = {};
   renderSheet();
   $('scrim').classList.add('open'); $('sheet').classList.add('open');
+  loadCareer();
 }
-function closeSheet() { $('scrim').classList.remove('open'); $('sheet').classList.remove('open'); }
+async function loadCareer() {
+  const p = state.player, scope = state.pscope;
+  if (state.career[scope]) return;
+  try { state.career[scope] = await api(`/players/${p.id}/career?scope=${scope}`); }
+  catch (e) { state.career[scope] = { error: e.message }; }
+  if (state.player === p && $('sheet').classList.contains('player')) renderSheet();
+}
+function closeSheet() { $('scrim').classList.remove('open'); $('sheet').classList.remove('open'); $('sheet').classList.remove('player'); }
 $('scrim').onclick = () => { if (!(DraftPlan.isOpen && DraftPlan.dirty) || window.confirm('Discard your changes to the draft plan?')) closeSheet(); };
 
 function renderSheet() {
+  const p = state.player, tab = state.ptab || 'overview';
+  const keepScroll = $('sheet').querySelector('.pbody')?.dataset.tab === tab ? $('sheet').querySelector('.pbody').scrollTop : 0;
+  $('sheet').classList.add('player');
+  const body = tab === 'career' ? careerHtml() : tab === 'champs' ? champsHtml() : tab === 'games' ? gamesHtml() : overviewHtml();
+  $('sheet').innerHTML = `
+    <div class="ph"><div class="row spread"><div class="row">${face(p, p.clubId, 'lg')}
+      <div><h2>${esc(p.handle)}</h2><div class="sub">${p.role} · ${esc(p.archetype)} · age ${p.age}</div>
+      <div class="sub">${p.retired ? 'Retired' : p.clubName ? esc(p.clubName) : 'Free agent'}</div></div></div>
+      <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}</span></div></div></div>
+    <div class="pbody" data-tab="${tab}">${body}</div>
+    <nav class="pnav" id="pnav">${PTABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${picon(k)}${n}</button>`).join('')}</nav>`;
+  $('sheet').querySelector('.pbody').scrollTop = keepScroll;
+  $('pnav').onclick = e => { const b = e.target.closest('button[data-t]'); if (!b || b.dataset.t === state.ptab) return; state.ptab = b.dataset.t; window.buzz?.('light'); renderSheet(); };
+  $('pscope')?.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; state.pscope = b.dataset.s; renderSheet(); loadCareer(); });
+  $('seg')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.seasons = +b.dataset.s; renderSheet(); } });
+  $('signBtn')?.addEventListener('click', sign);
+  $('releaseBtn')?.addEventListener('click', release);
+  $('snap')?.addEventListener('click', () => { state.ptab = 'career'; renderSheet(); });
+  $('sheet').querySelectorAll('[data-fixture]').forEach(el => el.addEventListener('click', () => { closeSheet(); watchFixture(el.dataset.fixture); }));
+}
+
+function scopeSeg() {
+  return `<div class="seg" id="pscope" style="margin-top:12px">${[['all', 'All'], ['league', 'League'], ['friendly', 'Friendlies']]
+    .map(([k, n]) => `<button data-s="${k}" class="${k === state.pscope ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+}
+// Career data for the current scope, or a placeholder while it loads / when there are no games yet.
+function careerOr(what) {
+  const c = state.career[state.pscope];
+  if (!c) return { wait: `<div class="pempty">Loading…</div>` };
+  if (c.error) return { wait: `<div class="pempty">${esc(c.error)}</div>` };
+  if (!c.totals.games) return { c, wait: `<div class="pempty">No ${state.pscope === 'league' ? 'league ' : state.pscope === 'friendly' ? 'friendly ' : ''}games yet. ${what}</div>` };
+  return { c };
+}
+const kpis = t => `<div class="kpis">
+  <div class="kpi"><b>${t.games}</b><span>Games</span></div><div class="kpi"><b>${pct(t.winRate)}</b><span>Win rate</span></div>
+  <div class="kpi"><b>${t.kda.toFixed(2)}</b><span>KDA</span></div><div class="kpi"><b>${t.csPerMin.toFixed(1)}</b><span>CS/min</span></div></div>`;
+
+function overviewHtml() {
   const p = state.player, c = state.club, rules = state.rules;
   const mine = c && p.clubId === c.id;
   const stats = Object.entries(STAT_NAMES).map(([k, n]) => `
@@ -742,18 +846,56 @@ function renderSheet() {
       <div class="note ${problem ? 'bad' : ''}">${problem || `Wage ${fmt(p.wage)}/season. Wages for the rest of the Season after signing: ${fmt(wagesDue(c.payroll + p.wage))} of your ${fmt(c.balance)}.`}</div>
       <button class="primary" id="signBtn" ${problem ? 'disabled' : ''}>Sign ${esc(p.handle)}</button></div>`;
   }
-  $('sheet').innerHTML = `
-    <div class="row spread"><div class="row">${face(p, p.clubId, 'lg')}
-      <div><h2>${esc(p.handle)}</h2><div class="sub">${p.role} · ${esc(p.archetype)} · age ${p.age}</div></div></div>
-      <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}</span></div></div>
-    <div class="stats">${stats}</div>
+  const all = state.career.all;
+  const snap = all && !all.error && all.totals.games
+    ? `<div class="section">Career</div><div id="snap" style="cursor:pointer">${kpis(all.totals)}</div>` : '';
+  return `<div class="stats">${stats}</div>${snap}
     <div class="section">Traits</div><div class="tags">${p.traits.map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="sub">None</span>'}</div>
     <div class="section">Champion pool</div><div class="tags">${p.mastery.map(m => `<span class="tag">${esc(champName(m.championId))} · ${m.value}</span>`).join('')}</div>
-    ${p.history.length ? `<div class="section">History</div>${p.history.map(h => `<div class="sub">${({ sign: 'Signed by', release: 'Released by', expire: 'Contract ran out at', retire: 'Retired from' })[h.kind] || h.kind} ${esc(h.club)} · ${new Date(h.at).toLocaleString()}</div>`).join('')}` : ''}
     ${action}`;
-  $('seg')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.seasons = +b.dataset.s; renderSheet(); } });
-  $('signBtn')?.addEventListener('click', sign);
-  $('releaseBtn')?.addEventListener('click', release);
+}
+
+function careerHtml() {
+  const { c, wait } = careerOr('Team history fills in as they sign for clubs.');
+  const t = c?.totals;
+  const seasons = c && t.games ? `<div class="section">By Season</div><table class="pt"><tr><th>Season</th><th>GP</th><th>W-L</th><th>KDA</th><th>CS/m</th></tr>
+    ${c.seasons.map(s => `<tr><td>${seasonName(s.season)}<div class="sub">${s.teams.map(esc).join(', ')}</div></td><td>${s.stats.games}</td>
+      <td>${s.stats.wins}-${s.stats.losses}</td><td>${s.stats.kda.toFixed(2)}</td><td>${s.stats.csPerMin.toFixed(1)}</td></tr>`).join('')}</table>` : '';
+  const teams = c?.teams || [];
+  const ended = { release: 'Released', expire: 'Contract ran out', retire: 'Retired' };
+  const hist = teams.length ? `<div class="section">Team history</div>${teams.map(s => {
+    const now = s.kind === 'signed' && !s.to;
+    const span = `${day(s.from)} – ${now ? 'now' : day(s.to)}`;
+    const deal = s.kind === 'cpu' ? 'Stand-in for a CPU side' : s.wage != null ? `${fmt(s.wage)}/season · ${s.seasons} season${s.seasons === 1 ? '' : 's'}` : 'Signed';
+    return `<div class="stint ${s.kind === 'cpu' ? 'cpu' : now ? '' : 'past'}"><div><b>${esc(s.name)}</b><div class="sub">${span}</div><div class="sub">${deal}${s.ended ? ' · ' + ended[s.ended] : ''}</div></div>
+      <div class="rt"><b>${s.stats.games}</b> <span class="sub">GP</span><div class="sub">${s.stats.wins}-${s.stats.losses}${s.stats.games ? ' · ' + s.stats.kda.toFixed(2) + ' KDA' : ''}</div></div></div>`;
+  }).join('')}` : '';
+  const avg = t && t.games ? `<div class="sub" style="text-align:center">Per game ${t.avgKills} / ${t.avgDeaths} / ${t.avgAssists} · ${t.avgCs} CS · ${fmt(t.avgGold)} gold · ${fmt(t.avgDamage)} damage</div>` : '';
+  return `${scopeSeg()}${t && t.games ? kpis(t) + avg : wait || ''}${seasons}${hist}`;
+}
+
+function champsHtml() {
+  const { c, wait } = careerOr('Champion stats show up after their first match.');
+  if (wait) return scopeSeg() + wait;
+  return `${scopeSeg()}<div class="section">${c.champions.length} champion${c.champions.length === 1 ? '' : 's'} played</div>
+    ${c.champions.map(ch => { const s = ch.stats; return `<div class="crow">${champArt(ch.champion, 36)}
+      <div><b>${esc(simChampName(ch.champion))}</b> <span class="sub">${s.games} game${s.games === 1 ? '' : 's'} · ${s.wins}-${s.losses}</span>
+        <div class="wbar" title="${s.winRate}% wins"><i style="width:${s.winRate}%"></i></div>
+        <div class="sub">${s.avgKills} / ${s.avgDeaths} / ${s.avgAssists} · ${s.csPerMin.toFixed(1)} CS/min · ${fmt(s.avgDamage)} dmg</div></div>
+      <div class="ovr"><b>${pct(s.winRate)}</b><span>${s.kda.toFixed(2)} KDA</span></div></div>`; }).join('')}`;
+}
+
+function gamesHtml() {
+  const { c, wait } = careerOr('');
+  if (wait) return scopeSeg() + wait;
+  const items = ids => ids.map(id => { const it = GAME_DATA?.items[id]; return `<span class="itm ${it && it.tier >= 3 ? 't3' : ''}">${esc(it ? it.name : id)}</span>`; }).join('');
+  return `${scopeSeg()}<div class="section">Last ${c.recent.length} game${c.recent.length === 1 ? '' : 's'}</div>
+    ${c.recent.map(g => `<div class="grow ${g.fixtureId ? 'tap' : ''}" ${g.fixtureId ? `data-fixture="${g.fixtureId}"` : ''}>
+      <span class="wl" style="background:var(${g.win ? '--good' : '--bad'})"></span>${champArt(g.champion, 32)}
+      <div><b>${g.win ? 'Win' : 'Loss'}</b> <span class="sub">vs ${esc(g.opponent)}</span>
+        <div class="sub">${esc(simChampName(g.champion))} · ${KIND[g.kind] || g.kind} · ${day(g.playedAt)} · ${mins(g.durationS)}${g.fixtureId ? ' · ▶ replay' : ''}</div>
+        <div>${items(g.items)}</div></div>
+      <div class="ovr"><b style="font-size:15px">${g.kills}/${g.deaths}/${g.assists}</b><span>${g.cs} CS</span></div></div>`).join('')}`;
 }
 
 async function sign() {

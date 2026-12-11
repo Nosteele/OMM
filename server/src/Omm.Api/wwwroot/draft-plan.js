@@ -90,7 +90,7 @@ const DraftPlan = (() => {
       <span class="dp-n">${i + 1}</span>${art(C[id], 36)}${star ? '<span class="dp-star" title="Your player knows this champion">★</span>' : ''}
       <span class="dp-name">${esc(C[id].name)}</span>
       <span class="dp-ops">${i > 0 ? `<button data-op="up" aria-label="Move ${esc(C[id].name)} up">‹</button>` : ''}<button data-op="del" aria-label="Remove ${esc(C[id].name)}">✕</button></span></div>`;
-    $('sheet').innerHTML = `
+    $('sheet').classList.remove('player'); $('sheet').innerHTML = `
       <div class="row spread"><h2>Draft plan</h2><div class="row"><button id="dpCancel">Close</button><button class="primary" id="dpSave" ${dirty ? '' : 'disabled'}>Save</button></div></div>
       <div class="sub">Drafts for you in league matches. It checks your answers first, then fills roles in pick order from your lists. Anything left, the draft AI picks.</div>
       <div class="chips" style="margin-top:10px"><button class="chip" id="dpComfort">Fill from my starters</button><button class="chip" id="dpClear">Clear all</button></div>

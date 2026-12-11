@@ -51,7 +51,7 @@ so never point them at a database you care about. They cover: hidden values neve
 and sorting, sign/release round trip, four clubs racing for one player (exactly one wins), roster limit,
 affordability (no wage cap), bad input, the ladder rules (pyramid, round robin, pot draw, tie-breaks, DST-safe kickoffs)
 and one full ladder run: draw, lineup lock, 7 rounds simmed on the server, playoffs, rollover with promotion and
-relegation, Starter Leagues (full week and cut short) and graduation into the bottom tier, the tutorial steps, and the Season break. The test classes run one at a time; the ladder run takes about a minute.
+relegation, Starter Leagues (full week and cut short) and graduation into the bottom tier, the tutorial steps, the Season break, and player profiles (lines from friendlies and league games, totals, team history, and the backfill of older league games). The test classes run one at a time; the ladder run takes about a minute.
 
 ## API
 
@@ -59,6 +59,7 @@ relegation, Starter Leagues (full week and cut short) and graduation into the bo
 |---|---|---|
 | GET | `/api/free-agents` | `role, q, minOvr, minPot, maxAge, maxWage, champion, sort=ovr\|pot\|age\|wage\|handle, dir, limit (≤100), offset` |
 | GET | `/api/players/{id}` | Public card: stats, traits, champion pool, contract, history |
+| GET | `/api/players/{id}/career?scope=` | Player profile from recorded matches (`scope=all\|league\|friendly`): totals, by Season, per champion, team history (contracts and CPU spells, each with its games) and the last 20 games |
 | GET | `/api/champions?role=` | Champion ids present in the pool |
 | GET | `/api/rules` | Roster limit, starting balance, max contract length |
 | GET/POST | `/api/clubs` | List / create (`{name}`) |
@@ -68,7 +69,7 @@ relegation, Starter Leagues (full week and cut short) and graduation into the bo
 | PUT | `/api/clubs/{id}/lineup` | `{playerIds}`: at most one per role; unlisted roles use the best OVR. Club responses carry `lineup` (Top→Support), `wins`, `losses` |
 | POST | `/api/clubs/{id}/matches` | `{mode:"cpu"}` → seed, home five, CPU five (one per role, near your starters' OVR). 409 `lineup_incomplete`; `pvp` → 501 for now |
 | GET | `/api/matches/{id}` | Match setup |
-| POST | `/api/clubs/{id}/matches/{matchId}/result` | `{winner(0 home/1 away), homeKills, awayKills, homeTowers, awayTowers, durationS}`, once → 409 `already_reported` |
+| POST | `/api/clubs/{id}/matches/{matchId}/result` | `{winner(0 home/1 away), homeKills, awayKills, homeTowers, awayTowers, durationS, players?}`, once → 409 `already_reported`. `players`: one stat line per home starter (`playerId, champion, kills, deaths, assists, cs, gold, damage, healed, level, items`), recorded on their profiles; 400 `bad_lines` if they don't fit the match |
 | GET | `/api/clubs/{id}/matches?limit=` | Finished matches, newest first, from the club's side |
 | GET | `/api/ladder` | Current Split and each tier's leagues, managers and CPU seats |
 | GET | `/api/clubs/{id}/league` | The club's league this week: table with zones, all fixtures, next kickoff and lock time, balance, game plan, `revealed` |
@@ -191,3 +192,12 @@ creation (the `matches` table already holds both) and run the deterministic sim 
 - Release cooldown (no-return window), buyouts, trades.
 - League follow-ups: rookie class at the Season break (the generator is Python, not wired in yet), the re-sign window
   before contracts expire, push notifications, and economy tuning (money currently grows fast at the top).
+
+## Player profiles
+
+Every finished match writes one row per player to `player_match_stats` (db/006): league fixtures from the server's own sim
+(both sides, CPU seats too), friendlies from the lines the app reports (the home five only; the CPU side is a pick-up five).
+The player sheet's Career, Champions and Matches tabs read `/api/players/{id}/career`. League games played before this
+existed are backfilled on startup: the API re-runs each stored `fixtures.input` and keeps the lines only if the replay
+reproduces the stored result (winner, kills, towers, duration); games that don't reproduce, and friendlies from before, have
+no lines.

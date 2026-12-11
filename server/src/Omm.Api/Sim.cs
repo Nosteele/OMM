@@ -17,7 +17,11 @@ public class SimOptions
 
 /// Draft: the club's draft plan, or null to let the draft AI pick (CPU sides, clubs without a plan).
 public record SimTeam(string Name, MatchPlayer[] Players, GamePlan Plan, DraftPlan? Draft = null);
-public record SimOutcome(int Winner, int HomeKills, int AwayKills, int HomeTowers, int AwayTowers, int DurationS, JsonNode Input);
+public record SimOutcome(int Winner, int HomeKills, int AwayKills, int HomeTowers, int AwayTowers, int DurationS, JsonNode Input,
+    PlayerLine[] Lines);
+/// One player's stat line from one match. Team 0 = home, 1 = away. Champion is a sim champion id.
+public record PlayerLine(Guid PlayerId, int Team, string Champion, int Kills, int Deaths, int Assists, int Cs, int Gold, int Damage,
+    int Healed, int Level, string[] Items);
 
 /// Runs league matches with the same sim.js the app uses, in a small pool of long-lived Node processes
 /// (one job at a time each, JSON lines over stdin/stdout). A match takes about half a second of CPU.
@@ -39,20 +43,27 @@ public sealed class SimRunner : IDisposable
         slots = new SemaphoreSlim(n, n);
     }
 
-    public async Task<SimOutcome> Run(int seed, SimTeam home, SimTeam away, CancellationToken ct = default)
+    public Task<SimOutcome> Run(int seed, SimTeam home, SimTeam away, CancellationToken ct = default) =>
+        Ask(JsonSerializer.Serialize(new { id = Guid.NewGuid(), seed, home, away }, Json), ct);
+
+    /// Re-runs a stored sim input (fixtures.input) exactly as it was given to createMatch.
+    public Task<SimOutcome> Replay(JsonNode input, CancellationToken ct = default) =>
+        Ask(new JsonObject { ["id"] = Guid.NewGuid().ToString(), ["replay"] = input.DeepClone() }.ToJsonString(), ct);
+
+    async Task<SimOutcome> Ask(string job, CancellationToken ct)
     {
         await slots.WaitAsync(ct);
         Worker? w = null;
         try
         {
             if (!idle.TryTake(out w)) w = Start();
-            var job = JsonSerializer.Serialize(new { id = Guid.NewGuid(), seed, home, away }, Json);
             var line = await w.Ask(job, ct);
             var res = JsonNode.Parse(line)!;
             if (res["ok"]?.GetValue<bool>() != true)
                 throw new InvalidOperationException("Sim failed: " + (res["error"]?.ToString() ?? line));
             var outcome = new SimOutcome(res["winner"]!.GetValue<int>(), res["homeKills"]!.GetValue<int>(), res["awayKills"]!.GetValue<int>(),
-                res["homeTowers"]!.GetValue<int>(), res["awayTowers"]!.GetValue<int>(), res["durationS"]!.GetValue<int>(), res["input"]!.DeepClone());
+                res["homeTowers"]!.GetValue<int>(), res["awayTowers"]!.GetValue<int>(), res["durationS"]!.GetValue<int>(), res["input"]!.DeepClone(),
+                res["lines"]?.Deserialize<PlayerLine[]>(Json) ?? []);
             idle.Add(w); w = null;
             return outcome;
         }

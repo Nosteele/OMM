@@ -3674,7 +3674,10 @@ function showResult() {
   drawGraph();
   if (EMBED && !replaying && EMBED.onResult) EMBED.onResult({ winner: S.winner, kills: [S.teams[0].kills, S.teams[1].kills],
     towers: [S.teams[0].towers, S.teams[1].towers], durationS: Math.round(S.time), byPoints: !!S.byPoints,
-    mvp: { champion: an.mvp.def.name, player: an.mvp.player.name, team: an.mvp.team } });
+    mvp: { champion: an.mvp.def.name, player: an.mvp.player.name, team: an.mvp.team },
+    // One stat line per champion, for the players' profiles (the app reports the home side's).
+    lines: S.champs.map(c => ({ playerId: c.player.id, team: c.team, champion: c.def.id, kills: c.kills, deaths: c.deaths, assists: c.assists,
+      cs: c.cs, gold: Math.round(c.gold), damage: Math.round(c.dmgDealt), healed: Math.round(c.healed), level: c.level, items: c.items.slice() })) });
 }
 let graphObs = null;
 function drawGraph() {
