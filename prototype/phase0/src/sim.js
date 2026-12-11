@@ -759,13 +759,15 @@ function basicAttack(S, u, tgt) {
   let dmg = u.dmg;
   if (tgt.kind === 'mon') dmg *= 1.2;
   damage(S, u, tgt, dmg, false);
-  if (u.range > 60 || tgt.kind !== 'champ') addFx(S, { k: 'shot', x: u.x, y: u.y, tx: tgt.x, ty: tgt.y, team: u.team, ranged: u.range > 60 });
+  // Presentation only: the renderer draws each champion's own attack animation and projectile from this.
+  addFx(S, { k: 'atk', src: u.uid, tgt: tgt.uid, x: u.x, y: u.y, tx: tgt.x, ty: tgt.y, team: u.team, ranged: u.range > 60 });
 }
 
 function tryAbility(S, u, enemies) {
   if (u.abCd > 0) return;
   const ab = u.def.ab, P = u.abPower;
   const enemyNear = r => enemies.filter(e => dist(e, u) <= r);
+  const sx = u.x, sy = u.y; let at = null, tg = null; // where the cast lands, for the renderer
   const allies = () => S.champs.filter(a => a.alive && a.team === u.team);
   let used = false;
   switch (ab.k) {
@@ -780,7 +782,7 @@ function tryAbility(S, u, enemies) {
         u.x = best.x + (u.x - best.x) * 0.2; u.y = best.y + (u.y - best.y) * 0.2;
         for (const e of S.units) if (e.alive && e.team !== u.team && (e.kind === 'champ' || e.kind === 'minion') && dist(e, best) <= ab.radius) { damage(S, u, e, ab.power * P, true); if (e.kind === 'champ') e.stunT = Math.max(e.stunT, ab.stun); }
         addFx(S, { k: 'ring', x: best.x, y: best.y, r: ab.radius, team: u.team, label: ab.name });
-        used = true;
+        at = best; used = true;
       }
       break;
     }
@@ -790,7 +792,7 @@ function tryAbility(S, u, enemies) {
         u.shield += ab.shield * P;
         for (const e of c) { e.tauntT = ab.taunt; e.tauntBy = u; }
         addFx(S, { k: 'ring', x: u.x, y: u.y, r: ab.radius, team: u.team, label: ab.name });
-        used = true;
+        at = u; used = true;
       }
       break;
     }
@@ -812,7 +814,7 @@ function tryAbility(S, u, enemies) {
       if (ab.stun) tgt.stunT = Math.max(tgt.stunT, ab.stun);
       if (ab.heal) heal(S, u, u, (before - Math.max(0, tgt.hp)) * ab.heal);
       addFx(S, { k: 'dash', x: u.x, y: u.y, team: u.team, label: ab.name });
-      used = true;
+      at = tgt; tg = tgt; used = true;
       break;
     }
     case 'nuke': case 'field': {
@@ -826,7 +828,7 @@ function tryAbility(S, u, enemies) {
         S.effects.push({ k: 'field', x: best.x, y: best.y, r: ab.radius, team: u.team, src: u, dps: ab.power * P, until: S.time + ab.dur });
       }
       addFx(S, { k: 'ring', x: best.x, y: best.y, r: ab.radius, team: u.team, label: ab.name, fill: true });
-      used = true;
+      at = best; used = true;
       break;
     }
     case 'bolt': {
@@ -835,7 +837,7 @@ function tryAbility(S, u, enemies) {
       const tgt = c.reduce((a, b) => (dist(a, u) < dist(b, u) ? a : b));
       damage(S, u, tgt, ab.power * P, true);
       addFx(S, { k: 'shot', x: u.x, y: u.y, tx: tgt.x, ty: tgt.y, team: u.team, ranged: true, big: true });
-      used = true;
+      at = tgt; tg = tgt; used = true;
       break;
     }
     case 'root': {
@@ -845,11 +847,11 @@ function tryAbility(S, u, enemies) {
       const hits = ab.aoe ? c.filter(e => dist(e, tgt) <= ab.aoe) : [tgt];
       for (const e of hits) { damage(S, u, e, ab.power * P, true); e.rootT = Math.max(e.rootT, ab.dur); }
       addFx(S, { k: 'ring', x: tgt.x, y: tgt.y, r: ab.aoe || 22, team: u.team, label: ab.name });
-      used = true;
+      at = tgt; tg = tgt; used = true;
       break;
     }
     case 'rapid': {
-      if (enemyNear(u.range + 40).length) { u.rapidT = ab.dur; addFx(S, { k: 'ring', x: u.x, y: u.y, r: 24, team: u.team, label: ab.name }); used = true; }
+      if (enemyNear(u.range + 40).length) { u.rapidT = ab.dur; addFx(S, { k: 'ring', x: u.x, y: u.y, r: 24, team: u.team, label: ab.name }); at = u; used = true; }
       break;
     }
     case 'heal': {
@@ -857,7 +859,7 @@ function tryAbility(S, u, enemies) {
       if (hurt.length && (enemies.length || hurt.length >= 2)) {
         for (const a of allies()) if (dist(a, u) <= ab.radius) heal(S, u, a, ab.power * P);
         addFx(S, { k: 'ring', x: u.x, y: u.y, r: ab.radius, team: u.team, label: ab.name, heal: true });
-        used = true;
+        at = u; used = true;
       }
       break;
     }
@@ -868,12 +870,15 @@ function tryAbility(S, u, enemies) {
         const tgt = al.reduce((a, b) => (a.hp / a.maxHp < b.hp / b.maxHp ? a : b));
         tgt.shield += ab.power * P;
         addFx(S, { k: 'ring', x: tgt.x, y: tgt.y, r: 20, team: u.team, label: ab.name, heal: true });
-        used = true;
+        at = tgt; tg = tgt; used = true;
       }
       break;
     }
   }
-  if (used) { u.abCd = ab.cd; u.lastAbility = S.time; }
+  if (used) {
+    u.abCd = ab.cd; u.lastAbility = S.time;
+    addFx(S, { k: 'cast', id: u.def.id, src: u.uid, tgt: tg ? tg.uid : null, sx, sy, x: at.x, y: at.y, team: u.team, r: ab.radius || ab.aoe || 22, label: ab.name });
+  }
 }
 
 function minionThink(S, m) {
@@ -977,7 +982,7 @@ function step(S) {
   }
   // clean up
   if (S.tick % 20 === 0) S.units = S.units.filter(u => u.alive || u.kind !== 'minion');
-  S.fx = S.fx.filter(f => S.time - f.t < 0.8);
+  S.fx = S.fx.filter(f => S.time - f.t < (f.k === 'cast' ? 1.6 : 0.8));
   if (S.openFight && S.time - S.openFight.last >= 7) closeFight(S);
   if (S.tick % 50 === 0) S.goldHist.push({ t: S.time, d: goldDiff(S) });
   // Sudden death safety net.

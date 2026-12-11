@@ -264,7 +264,9 @@ function draw(g, S, a) {
   // fx: shots
   for (const f of S.fx) {
     const age = now - f.t;
-    if (f.k === 'shot' && age < 0.3) {
+    // Champions without their own animation yet keep the plain shot line for ranged basic attacks.
+    const plain = f.k === 'atk' && f.ranged && !S.champs.some(c => c.uid === f.src && ANIM.has(c.def.id));
+    if ((f.k === 'shot' || plain) && age < 0.3) {
       g.globalAlpha = 1 - age / 0.3;
       g.strokeStyle = f.tower ? '#ffe7a3' : f.team < 0 ? '#f2c14e' : TEAM_COL[f.team];
       g.lineWidth = f.big ? 6 : f.tower ? 4 : f.ranged ? 2.5 : 3;
@@ -273,25 +275,56 @@ function draw(g, S, a) {
       g.globalAlpha = 1;
     }
   }
-  // champions
+  // champions: first gather each animated champion's current attack/cast (see anims.js)
+  const byUid = new Map(S.champs.map(c => [c.uid, c])), acts = new Map(), flashU = new Set(), pos = new Map();
+  for (const f of S.fx) {
+    if (f.k !== 'atk' && f.k !== 'cast') continue;
+    const age = now - f.t, u = byUid.get(f.src), A = u && ANIM.get(u.def.id);
+    if (age < 0 || !A || age > A.life[f.k]) continue;
+    const r = acts.get(f.src) || {};
+    if (r[f.k] == null || age < r[f.k]) { r[f.k] = age; const tx = f.k === 'atk' ? f.tx : f.x; if (Math.abs(tx - u.x) > 4) r.face = tx < u.x ? 1 : 0; }
+    acts.set(f.src, r);
+    if (f.tgt != null && A.flash(f, age)) flashU.add(f.tgt);
+  }
   for (const u of S.champs) {
     if (!u.alive) continue;
-    const x = lerp(u.px, u.x, a), y = lerp(u.py, u.y, a);
+    let x = lerp(u.px, u.x, a), y = lerp(u.py, u.y, a);
     // Facing: keep the last horizontal direction; blue starts facing right (toward red), red facing left.
     const dx = u.x - u.px; let fl = face.has(u.uid) ? face.get(u.uid) : u.team;
     if (Math.abs(dx) > 0.05) { fl = dx < 0 ? 1 : 0; face.set(u.uid, fl); }
+    const act = acts.get(u.uid), A = ANIM.get(u.def.id);
+    if (act && act.face != null) { fl = act.face; face.set(u.uid, fl); }
+    const pose = A && act ? A.pose(act.atk, act.cast) : null;
     // Team ring under the feet, then the 2x sprite (64 map units) standing on it.
     g.fillStyle = '#0d1118aa'; g.beginPath(); g.ellipse(x, y + 16, 24, 9, 0, 0, 7); g.fill();
     g.strokeStyle = TEAM_COL[u.team]; g.lineWidth = 4; g.beginPath(); g.ellipse(x, y + 16, 22, 8, 0, 0, 7); g.stroke();
-    if (SPR.has(u.def.id)) sprite(g, SPR.champ(u.def.id).f[fl][Math.floor(now * 2.5 + u.uid * 0.37) & 1], x, y + 22, 64, 64);
+    if (pose) { const o = ANIM.offset(pose, fl); x += o.dx; y += o.dy; }
+    pos.set(u.uid, { x, y, fl });
+    if (SPR.has(u.def.id)) {
+      const fr = Math.floor(now * 2.5 + u.uid * 0.37) & 1;
+      let cv = (pose && A.sprite(fl, fr, pose)) || SPR.champ(u.def.id).f[fl][fr];
+      if (flashU.has(u.uid)) cv = ANIM.white(cv);
+      sprite(g, cv, x, y + 22, 64, 64);
+    }
     else { g.fillStyle = u.def.color; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill(); }
     hpBar(g, x, y - 50, 42, u.hp / u.maxHp, u.team ? '#ff7a5e' : '#6fb8ff', u.shield / u.maxHp);
     if (u.stunT > 0 || u.rootT > 0) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y + 16, 30, 12, 0, 0, 7); g.stroke(); }
     if (u.retreating) { g.fillStyle = '#ffffffcc'; g.font = '600 14px Inter,sans-serif'; g.textAlign = 'center'; g.fillText('↩', x + 28, y - 38); }
   }
+  // fx: animated champions' projectiles and abilities
+  const castKeys = new Set();
+  for (const f of S.fx) {
+    if (f.k !== 'atk' && f.k !== 'cast') continue;
+    const age = now - f.t, u = byUid.get(f.src), A = u && ANIM.get(u.def.id);
+    if (!A) continue;
+    if (f.k === 'cast') castKeys.add(f.t + '|' + f.x + '|' + f.y);
+    if (age < 0 || age > A.life[f.k]) continue;
+    A.draw(g, f, age, u.alive ? pos.get(f.src) : null, f.tgt != null && byUid.get(f.tgt) && byUid.get(f.tgt).alive ? pos.get(f.tgt) : null);
+  }
   // fx: rings, deaths, labels
   for (const f of S.fx) {
     const age = now - f.t; if (age < 0) continue;
+    if ((f.k === 'ring' || f.k === 'dash') && castKeys.has(f.t + '|' + f.x + '|' + f.y)) continue;
     if (f.k === 'ring' && age < 0.7) {
       g.globalAlpha = 1 - age / 0.7;
       g.strokeStyle = f.heal ? '#7dffb0' : TEAM_COL[f.team]; g.lineWidth = 4;

@@ -65,6 +65,7 @@ const watch = `
 const out = read('page.html')
   .replace('<title>OMM match prototype</title>', '<title>OMM match</title>')
   .replace('/*SPR*/', () => read('sprites.js'))
+  .replace('/*ANIM*/', () => read('anims.js'))
   .replace('/*SIM*/', () => read('sim.js') + '\n' + bridge)
   // ui.js is one block ({ ... }), so its lets are block-scoped: the watch script has to run inside that block.
   .replace('/*UI*/', () => { const ui = read('ui.js').trimEnd(); return ui.startsWith('{') && ui.endsWith('}') ? ui.slice(0, -1) + watch + '}' : ui + '\n' + watch; });
