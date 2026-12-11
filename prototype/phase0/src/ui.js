@@ -4,6 +4,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const { CHAMP, CHAMPS, DT } = OMM;
 const SIM_RATE = 1.6; // sim seconds per real second at 1x
 const TEAM_COL = ['#3a9cff', '#ff5b3d'];
+// Player face (portraits.js), in the team's kit. Inline styles so draft-card rules for champion art don't apply.
+const KIT = [['#3a9cff', '#e9edf4'], ['#ff5b3d', '#1d1420']];
+const pface = (p, t, px) => typeof PORTRAIT === 'undefined' ? '' : `<img class="pf" src="${PORTRAIT.url(p.id || p.name, { colors: KIT[t] })}" alt="" style="position:static;transform:none;width:${px}px;height:${px}px;image-rendering:pixelated;vertical-align:middle;border-radius:4px;background:#ffffff14;margin-right:6px">`;
 
 const ICON = {
   Tank: 'M20 7 L31 11 V20 C31 27 26 31 20 34 C14 31 9 27 9 20 V11 Z',
@@ -44,7 +47,7 @@ function newClubs(keepMine) {
 }
 function rosterHtml(r, name, cls) {
   return `<div class="club ${cls}"><h3 class="${cls ? 'ember' : 'tide'}" style="margin-bottom:8px">${esc(name)}</h3>` + r.map(p => `
-    <div class="pl"><span class="small mute">${p.role}</span><div><b>${esc(p.name)}</b><div class="stats">${OMM.STATS.map(k => `<span class="${p.stats[k] >= 80 ? 'hi' : ''}" title="${OMM.STAT_NAMES[k]}">${k} ${p.stats[k]}</span>`).join('')}</div><div class="mast">${p.mastery.map(id => glyph(CHAMP[id]) + `<span class="small mute">${CHAMP[id].name} ${p.mast[id]}</span>`).join(' ')}</div></div><span class="ovr">${p.rating}</span></div>`).join('') + `</div>`;
+    <div class="pl"><span class="small mute">${pface(p, cls ? 1 : 0, 44)}<br>${p.role}</span><div><b>${esc(p.name)}</b><div class="stats">${OMM.STATS.map(k => `<span class="${p.stats[k] >= 80 ? 'hi' : ''}" title="${OMM.STAT_NAMES[k]}">${k} ${p.stats[k]}</span>`).join('')}</div><div class="mast">${p.mastery.map(id => glyph(CHAMP[id]) + `<span class="small mute">${CHAMP[id].name} ${p.mast[id]}</span>`).join(' ')}</div></div><span class="ovr">${p.rating}</span></div>`).join('') + `</div>`;
 }
 function renderSetup() {
   $('clubs').innerHTML = rosterHtml(rosters[0], MY + ' (your club)', '') + rosterHtml(rosters[1], oppClub, 'red');
@@ -121,7 +124,7 @@ function renderDraft() {
       const fl = flash && flash[0] === t && flash[1] === id;
       return `<div class="pc ${live ? 'live' : ''} ${preview ? 'hov' : ''} ${fl ? 'lock' : ''}" style="--bgc:${c ? c.color : 'transparent'}">
         <span class="art"></span>${c ? `<img src="${SPR.has(c.id) ? SPR.champ(c.id).url : ''}" alt="">` : ''}
-        <span class="tx"><span class="rl">${p.role} · ${p.rating}</span><span class="pn">${esc(p.name)}</span><span class="cn">${c ? `${m ? '<span class="st">★</span> ' : ''}${c.name}${preview ? '?' : ''}${c.roles.includes(p.role) ? '' : ' · off-role'}` : live ? 'Picking…' : '&nbsp;'}</span></span></div>`;
+        <span class="tx"><span class="rl">${p.role} · ${p.rating}</span><span class="pn">${pface(p, t, 20)}${esc(p.name)}</span><span class="cn">${c ? `${m ? '<span class="st">★</span> ' : ''}${c.name}${preview ? '?' : ''}${c.roles.includes(p.role) ? '' : ' · off-role'}` : live ? 'Picking…' : '&nbsp;'}</span></span></div>`;
     }).join('');
   }
   flash = null;
@@ -177,7 +180,7 @@ let lineup = null, swapSel = null;
 function renderLineups() {
   $('lineups').innerHTML = [0, 1].map(t => `<div class="club ${t ? 'red' : ''}"><h3 class="${t ? 'ember' : 'tide'}" style="margin-bottom:8px">${t ? esc(oppClub) : esc(MY)}${t ? '' : ' <span class="small mute" style="font-family:Inter;font-weight:400">tap two players to swap champions</span>'}</h3>` + rosters[t].map((p, i) => {
     const c = CHAMP[lineup[t][i]];
-    const body = `<span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${esc(p.name)}</span>
+    const body = `<span class="small mute">${p.role}</span><div class="mast">${glyph(c)} <b>${c.name}</b> <span class="small mute">${pface(p, t, 20)}${esc(p.name)}</span>
         ${p.mastery.includes(c.id) ? `<span class="star small" style="color:var(--gold)">★ mastery ${p.mast[c.id]}</span>` : ''}${c.roles.includes(p.role) ? '' : '<span class="warn">off-role</span>'}</div><span class="ovr">${p.rating}</span>`;
     return t ? `<div class="pl">${body}</div>` : `<button class="pl swap ${swapSel === i ? 'picked' : ''}" data-i="${i}" aria-pressed="${swapSel === i}">${body}</button>`;
   }).join('') + '</div>').join('');
