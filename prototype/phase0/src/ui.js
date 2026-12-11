@@ -374,7 +374,13 @@ function draw(g, S, a) {
     else { g.fillStyle = u.def.color; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill(); }
     hpBar(g, x, y - 50, 42, u.hp / u.maxHp, u.team ? '#ff7a5e' : '#6fb8ff', u.shield / u.maxHp);
     if (u.stunT > 0 || u.rootT > 0) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y + 16, 30, 12, 0, 0, 7); g.stroke(); }
-    if (u.retreating) { g.fillStyle = '#ffffffcc'; g.font = '600 14px Inter,sans-serif'; g.textAlign = 'center'; g.fillText('↩', x + 28, y - 38); }
+    if (u.recallT > 0) {
+      // Recall channel: a ring that fills around the feet and motes rising into a column of light.
+      const k = 1 - u.recallT / OMM.RECALL_T;
+      g.strokeStyle = '#9ff3ff'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y + 16, 28, 11, 0, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); g.stroke();
+      g.fillStyle = '#9ff3ff' + (k > 0.7 ? 'aa' : '55'); g.fillRect(x - 10, y - 40 - 20 * k, 20, 56 + 20 * k);
+      for (let i = 0; i < 6; i++) { const ph = (now * 1.3 + i / 6) % 1; g.fillStyle = '#e0f8ff'; g.fillRect(Math.round(x - 18 + ((i * 13) % 36)), Math.round(y + 14 - ph * 60), 4, 4); }
+    } else if (u.retreating) { g.fillStyle = '#ffffffcc'; g.font = '600 14px Inter,sans-serif'; g.textAlign = 'center'; g.fillText('↩', x + 28, y - 38); }
   }
   // fx: animated champions' projectiles and abilities
   const castKeys = new Set();
@@ -402,6 +408,12 @@ function draw(g, S, a) {
     } else if (f.k === 'death' && age < 0.8) {
       g.globalAlpha = 1 - age / 0.8; g.strokeStyle = '#fff'; g.lineWidth = 5;
       g.beginPath(); g.moveTo(f.x - 14, f.y - 14); g.lineTo(f.x + 14, f.y + 14); g.moveTo(f.x + 14, f.y - 14); g.lineTo(f.x - 14, f.y + 14); g.stroke(); g.globalAlpha = 1;
+    } else if (f.k === 'recalled' && age < 0.8) {
+      g.globalAlpha = 1 - age / 0.8; g.fillStyle = '#9ff3ff'; g.fillRect(f.x - 12, f.y - 70 + age * 40, 24, 90 - age * 40); g.globalAlpha = 1;
+    } else if (f.k === 'buy' && age < 0.8) {
+      // A bought item pops up over the champion, stacked when several are bought at once.
+      const n = S.fx.filter(o => o.k === 'buy' && o.src === f.src && o.t === f.t), i = n.indexOf(f), p = pos.get(f.src) || f;
+      g.globalAlpha = Math.min(1, (0.8 - age) * 4); sprite(g, ITEMICON.canvas(f.item), p.x + (i - (n.length - 1) / 2) * 36, p.y - 60 - age * 30, 32, 32); g.globalAlpha = 1;
     } else if (f.k === 'boom' && age < 0.8) {
       g.globalAlpha = 1 - age / 0.8; g.strokeStyle = '#ffb347'; g.lineWidth = 6; g.beginPath(); g.arc(f.x, f.y, (f.big ? 80 : 40) + age * 120, 0, 7); g.stroke(); g.globalAlpha = 1;
     }
@@ -449,6 +461,11 @@ function frame(now) {
   if (S.over && !resultShown) { resultShown = true; updatePanel(); setTimeout(showResult, 1800); }
   requestAnimationFrame(frame);
 }
+// Item slots (pixel icons) plus last hits and unspent gold.
+function invHtml(c, eco) {
+  const it = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('');
+  return `<div class="inv">${it}${'<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length))}${eco ? `<span class="eco">${c.cs} cs · <b>${Math.floor(c.purse)}g</b></span>` : ''}</div>`;
+}
 function updatePanel() {
   for (const t of [0, 1]) { $('k' + t).textContent = S.teams[t].kills; $('tw' + t).textContent = `${S.teams[t].towers} tower${S.teams[t].towers === 1 ? '' : 's'}${S.teams[t].wardenStacks ? ' · ' + S.teams[t].wardenStacks + ' Warden' : ''}${S.teams[t].siegeUntil > S.time ? ' · siege' : ''}`; }
   $('clock').textContent = OMM.fmt(S.time);
@@ -459,14 +476,14 @@ function updatePanel() {
   for (const b of document.querySelectorAll('[data-call]')) b.disabled = replaying || S.over || T.callsLeft <= 0 || !!(T.call && T.call.until > S.time);
   $('crows').innerHTML = [0, 1].map(t => S.champs.filter(c => c.team === t).map(c => `
     <div class="cr ${c.alive ? '' : 'dead'}">${glyph(c.def)}<div><b>${c.def.name}</b> <span class="mute">${esc(c.player.name)}${c.alive ? '' : ' · ' + Math.ceil(c.respawnAt - S.time) + 's'}</span>
-    <div class="hp"><i style="width:${(c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0)}%;background:${TEAM_COL[t]}"></i></div></div>
+    <div class="hp"><i style="width:${(c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0)}%;background:${TEAM_COL[t]}"></i></div>${invHtml(c, true)}</div>
     <span class="lv">L${c.level}</span><span class="kda">${c.kills}/${c.deaths}/${c.assists}</span></div>`).join('')).join('<div class="sep"></div>');
   const ev = S.events;
   if (ev.length > feedSeen) {
     const f = $('feed');
     for (let i = feedSeen; i < ev.length; i++) {
       const e = ev[i]; const d = document.createElement('div');
-      d.className = e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.team != null ? 't' + e.team : '';
+      d.className = e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '';
       d.innerHTML = `<time>${OMM.fmt(e.t)}</time>`; d.append(document.createTextNode(e.text));
       f.prepend(d);
     }
@@ -501,8 +518,8 @@ function showResult() {
   if (fb) keys.unshift(Object.assign({}, fb, { text: 'First blood: ' + fb.text }));
   keys.sort((a, b) => a.t - b.t);
   $('moments').innerHTML = keys.map(e => `<div style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="mute" style="font-variant-numeric:tabular-nums">${OMM.fmt(e.t)}</span> <span class="${e.type === 'objective' ? '' : e.team === 0 ? 'tide' : e.team === 1 ? 'ember' : ''}">${esc(e.text)}</span></div>`).join('');
-  $('stats').innerHTML = '<tr><th>Champion</th><th>Player</th><th>K/D/A</th><th>Damage</th><th>Healing</th><th>Gold</th><th>Lvl</th></tr>' +
-    S.champs.map(c => `<tr><td class="${c.team ? 'ember' : 'tide'}">${c.def.name}</td><td>${esc(c.player.name)}</td><td>${c.kills}/${c.deaths}/${c.assists}</td><td>${Math.round(c.dmgDealt / 100) / 10}k</td><td>${Math.round(c.healed / 100) / 10}k</td><td>${Math.round(c.gold / 100) / 10}k</td><td>${c.level}</td></tr>`).join('');
+  $('stats').innerHTML = '<tr><th>Champion</th><th>Player</th><th>K/D/A</th><th>CS</th><th>Damage</th><th>Healing</th><th>Gold</th><th>Lvl</th><th>Items</th></tr>' +
+    S.champs.map(c => `<tr><td class="${c.team ? 'ember' : 'tide'}">${c.def.name}</td><td>${esc(c.player.name)}</td><td>${c.kills}/${c.deaths}/${c.assists}</td><td>${c.cs}</td><td>${Math.round(c.dmgDealt / 100) / 10}k</td><td>${Math.round(c.healed / 100) / 10}k</td><td>${Math.round(c.gold / 100) / 10}k</td><td>${c.level}</td><td>${invHtml(c, false)}</td></tr>`).join('');
   show('s-result');
   drawGraph();
   if (EMBED && !replaying && EMBED.onResult) EMBED.onResult({ winner: S.winner, kills: [S.teams[0].kills, S.teams[1].kills],
