@@ -1,0 +1,220 @@
+{
+ "champions": [
+  {
+   "id": "tollgate",
+   "name": "Tollgate",
+   "cls": "Tank",
+   "roles": [
+    "Top",
+    "Support"
+   ],
+   "tags": [
+    "frontline",
+    "peel",
+    "engage"
+   ],
+   "color": "#8a93a0"
+  },
+  {
+   "id": "ferra",
+   "name": "Ferra",
+   "cls": "Fighter",
+   "roles": [
+    "Top",
+    "Jungle"
+   ],
+   "tags": [
+    "split",
+    "sustain"
+   ],
+   "color": "#3f8a8e"
+  },
+  {
+   "id": "mothwick",
+   "name": "Mothwick",
+   "cls": "Assassin",
+   "roles": [
+    "Jungle",
+    "Mid"
+   ],
+   "tags": [
+    "burst",
+    "pick"
+   ],
+   "color": "#a58b6b"
+  },
+  {
+   "id": "burrowgast",
+   "name": "Burrowgast",
+   "cls": "Fighter",
+   "roles": [
+    "Jungle",
+    "Top"
+   ],
+   "tags": [
+    "engage",
+    "dive"
+   ],
+   "color": "#e0a83a"
+  },
+  {
+   "id": "inkwell",
+   "name": "Inkwell",
+   "cls": "Mage",
+   "roles": [
+    "Mid",
+    "Support"
+   ],
+   "tags": [
+    "zone",
+    "scaling"
+   ],
+   "color": "#4752a0"
+  },
+  {
+   "id": "orrery",
+   "name": "Orrery",
+   "cls": "Mage",
+   "roles": [
+    "Mid"
+   ],
+   "tags": [
+    "burst",
+    "teamfight"
+   ],
+   "color": "#d8a73b"
+  },
+  {
+   "id": "harpa",
+   "name": "Harpa",
+   "cls": "Marksman",
+   "roles": [
+    "Carry",
+    "Support"
+   ],
+   "tags": [
+    "pick",
+    "safe"
+   ],
+   "color": "#e9b72f"
+  },
+  {
+   "id": "cogsley",
+   "name": "Cogsley",
+   "cls": "Marksman",
+   "roles": [
+    "Carry"
+   ],
+   "tags": [
+    "scaling",
+    "dps"
+   ],
+   "color": "#b8643a"
+  },
+  {
+   "id": "pell",
+   "name": "Pell",
+   "cls": "Support",
+   "roles": [
+    "Support"
+   ],
+   "tags": [
+    "sustain"
+   ],
+   "color": "#f4b322"
+  },
+  {
+   "id": "galefinch",
+   "name": "Galefinch",
+   "cls": "Support",
+   "roles": [
+    "Support",
+    "Mid"
+   ],
+   "tags": [
+    "peel",
+    "sustain"
+   ],
+   "color": "#48c07a"
+  }
+ ],
+ "counters": {
+  "Tank": [
+   "Assassin",
+   "Fighter"
+  ],
+  "Fighter": [
+   "Marksman",
+   "Support"
+  ],
+  "Assassin": [
+   "Mage",
+   "Marksman"
+  ],
+  "Mage": [
+   "Tank",
+   "Fighter"
+  ],
+  "Marksman": [
+   "Tank"
+  ],
+  "Support": [
+   "Assassin"
+  ]
+ },
+ "limits": {
+  "perRole": 5,
+  "answers": 6,
+  "bans": 8
+ },
+ "roles": [
+  "Top",
+  "Jungle",
+  "Mid",
+  "Carry",
+  "Support"
+ ],
+ "draftOrder": [
+  [
+   "pick",
+   0
+  ],
+  [
+   "pick",
+   1
+  ],
+  [
+   "pick",
+   1
+  ],
+  [
+   "pick",
+   0
+  ],
+  [
+   "pick",
+   0
+  ],
+  [
+   "pick",
+   1
+  ],
+  [
+   "pick",
+   1
+  ],
+  [
+   "pick",
+   0
+  ],
+  [
+   "pick",
+   0
+  ],
+  [
+   "pick",
+   1
+  ]
+ ],
+ "hasBans": false
+}

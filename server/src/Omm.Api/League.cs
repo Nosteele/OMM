@@ -18,7 +18,7 @@ public record FixtureDetail(FixtureInfo Fixture, JsonNode? Input);
 public record LeagueView(Guid Id, string Name, int Tier, string TierName, SplitInfo Split, SeatInfo[] Seats, TableRow[] Table,
     FixtureInfo[] Fixtures);
 public record ClubLeague(SplitInfo? Split, bool InLeague, string? Message, int Tier, string TierName, LeagueView? League,
-    bool Revealed, FixtureInfo? Next, DateTimeOffset? LocksAt, int Balance, GamePlan GamePlan);
+    bool Revealed, FixtureInfo? Next, DateTimeOffset? LocksAt, int Balance, GamePlan GamePlan, DraftPlan? DraftPlan);
 public record LadderTier(int Tier, string Name, int Leagues, int Clubs, int CpuSeats);
 public record LadderInfo(SplitInfo? Split, DateTimeOffset Now, LadderTier[] Tiers);
 public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins);
@@ -28,7 +28,7 @@ public record ClubHistory(SplitResult[] Splits, LedgerEntry[] Ledger);
 /// The league ladder: the weekly draw, kickoffs simmed on the server, playoffs, Sunday-night rollover with
 /// promotion, relegation and money, and the Season break (aging, contracts, retirements).
 /// Every step is idempotent and runs under a Postgres advisory lock, so restarts and extra instances are safe.
-public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, LeagueClock clock,
+public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, LeagueClock clock, DraftCatalog draftCatalog,
     IOptions<LeagueOptions> options, ILogger<LeagueService> log)
 {
     const long LockKey = 0x0_4D4D_4C47;   // "OMLG"
@@ -327,7 +327,8 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             }
             var players = await Matches.Players(conn, ids.ToArray());
             var plan = await Plan(conn, cid);
-            return new(cid, club.Name, new SimTeam(club.Name, Ordered(players), plan));
+            var draft = await Draft(conn, cid);
+            return new(cid, club.Name, new SimTeam(club.Name, Ordered(players), plan, draft is { IsEmpty: false } ? draft : null));
         }
         var cpuPlayers = await Matches.Players(conn, cpuLineup ?? []);
         var name = cpuName ?? "CPU";
@@ -760,6 +761,35 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         return plan is { Valid: true } ? plan : GamePlan.Default;
     }
 
+    /// The club's saved draft plan, cleaned against today's champions (one may have left the pool). Null = none saved.
+    async Task<DraftPlan?> Draft(NpgsqlConnection conn, Guid clubId)
+    {
+        await using var cmd = new NpgsqlCommand("select draft_plan from clubs where id = @c", conn);
+        cmd.Parameters.AddWithValue("c", clubId);
+        return await cmd.ExecuteScalarAsync() is string json ? draftCatalog.Normalize(JsonNode.Parse(json)) : null;
+    }
+
+    /// Null if the club doesn't exist; otherwise the plan (an empty plan if none is saved).
+    public async Task<DraftPlan?> GetDraftPlan(Guid clubId)
+    {
+        await using var conn = await db.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("select draft_plan from clubs where id = @c", conn);
+        cmd.Parameters.AddWithValue("c", clubId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return r.IsDBNull(0) ? DraftCatalog.Empty() : draftCatalog.Normalize(JsonNode.Parse(r.GetString(0)));
+    }
+
+    /// Cleans and saves a draft plan. Returns the plan as stored, or null if the club doesn't exist.
+    public async Task<DraftPlan?> SetDraftPlan(Guid clubId, JsonNode? body)
+    {
+        var plan = draftCatalog.Normalize(body);
+        await using var cmd = db.CreateCommand("update clubs set draft_plan = @p where id = @c returning id");
+        cmd.Parameters.AddWithValue("c", clubId);
+        cmd.Parameters.Add(new NpgsqlParameter("p", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(plan, new JsonSerializerOptions(JsonSerializerDefaults.Web)) });
+        return await cmd.ExecuteScalarAsync() is null ? null : plan;
+    }
+
     public async Task<GamePlan?> SetPlan(Guid clubId, GamePlan plan)
     {
         await using var cmd = db.CreateCommand("update clubs set game_plan = @p where id = @c returning id");
@@ -929,6 +959,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             balance = r.GetInt32(0); seen = r.GetInt32(1);
         }
         plan = await Plan(conn, clubId);
+        var draft = await Draft(conn, clubId) ?? DraftCatalog.Empty();
         var split = await LatestSplit(conn);
         int tier = Ladder.Bottom;
         await using (var cmd = new NpgsqlCommand("select tier from club_ladder where club_id = @c", conn))
@@ -946,12 +977,12 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         }
         if (split is null || leagueId is null)
             return new(split, false, "You'll be placed in a league at the next draw (Monday 00:00 league time).", tier, Ladder.TierName(tier),
-                null, true, null, null, balance, plan);
+                null, true, null, null, balance, plan, draft);
         var view = (await League(conn, leagueId.Value))!;
         var mine = view.Fixtures.Where(f => f.Status == "scheduled" && (f.Home.ClubId == clubId || f.Away.ClubId == clubId))
             .OrderBy(f => f.KickoffAt).FirstOrDefault();
         return new(split, true, null, view.Tier, view.TierName, view, seen == split.Id, mine,
-            mine?.KickoffAt - TimeSpan.FromMinutes(O.LockMinutes), balance, plan);
+            mine?.KickoffAt - TimeSpan.FromMinutes(O.LockMinutes), balance, plan, draft);
     }
 
     public async Task<ClubHistory> History(Guid clubId)

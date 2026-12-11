@@ -124,6 +124,33 @@
   @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
   .devbar { display: flex; flex-wrap: wrap; gap: 6px; }
   #matchFrame { display: block; width: 100%; height: calc(100dvh - 50px); border: 0; background: #10131a; }
+  /* draft plan editor (draft-plan.js) */
+  .dp-art { display: inline-grid; place-items: center; flex: none; border-radius: 9px; background: var(--bgc, var(--panel2)); overflow: hidden; font-weight: 700; }
+  .dp-art img { width: 100%; height: 100%; image-rendering: pixelated; }
+  .dp-role { display: grid; grid-template-columns: 38px 1fr; gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .dp-grow { min-width: 0; }
+  .dp-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+  .dp-chip { position: relative; display: flex; flex-direction: column; align-items: center; width: 62px; padding: 4px 2px 3px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; }
+  .dp-chip:first-child { border-color: var(--accent); }
+  .dp-n { position: absolute; left: 3px; top: 2px; font-size: 10px; font-weight: 800; color: var(--dim); }
+  .dp-star { position: absolute; right: 4px; top: 1px; color: var(--warn); font-size: 11px; }
+  .dp-name { font-size: 11px; margin-top: 2px; max-width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dp-ops { display: flex; gap: 3px; margin-top: 2px; }
+  .dp-ops button { padding: 0 6px; font-size: 11px; border-radius: 6px; line-height: 18px; }
+  .dp-add { width: 40px; height: 40px; border-style: dashed; font-size: 20px; padding: 0; color: var(--dim); }
+  .dp-order { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .dp-order button { position: relative; padding: 8px 10px 8px 20px; }
+  .dp-order button:first-child { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .dp-ans { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .dp-ans button { margin-left: auto; padding: 2px 8px; }
+  .dp-toggle { gap: 8px; align-items: flex-start; font-size: 13px; padding: 4px 0 10px; }
+  .dp-pick { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
+  .dp-pick-in { width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto; background: var(--panel); border-radius: 16px 16px 0 0; padding: 14px; border-top: 1px solid var(--line); }
+  .dp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .dp-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; text-align: center; }
+  .dp-cell .sub { font-size: 11px; }
+  .dp-tagline { font-size: 10px; color: var(--dim); }
+  .dp-tagline.good { color: var(--good); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -213,6 +240,7 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast"></div>
 
+<script src="/sprites.js"></script>
 <script>
 // Thin client: every read and write goes through the API. The server enforces all rules.
 const $ = id => document.getElementById(id);
@@ -459,7 +487,7 @@ async function loadLeague() {
   if (!c) { el.innerHTML = '<div class="card"><h3>No club yet</h3><div class="sub">Create a club to join the ladder.</div></div>'; return; }
   let v, ladder, hist, dev = null;
   try {
-    [v, ladder, hist] = await Promise.all([api(`/clubs/${c.id}/league`), api('/ladder'), api(`/clubs/${c.id}/history`)]);
+    [v, ladder, hist] = await Promise.all([api(`/clubs/${c.id}/league`), api('/ladder'), api(`/clubs/${c.id}/history`), DraftPlan.load()]);
     dev = await api('/dev/clock').catch(() => null);
   } catch (e) { el.innerHTML = `<div class="card sub">${esc(e.message)}</div>`; return; }
   state.splitsLeft = v.split && v.split.state !== 'closed' ? 5 - v.split.week : 4;
@@ -477,6 +505,7 @@ async function loadLeague() {
   html += `<div class="card"><h3>Game plan</h3><div class="sub">Used for every league match until you change it.</div>
     <div class="section">Aggression</div><div class="seg" id="gpAggr">${Object.entries(AGGR).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.aggr === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="section">Focus</div><div class="seg" id="gpFocus">${Object.entries(FOCUS).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.focus === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  html += DraftPlan.cardHtml(v.draftPlan);
   if (L) {
     html += `<div class="card"><h3>Table</h3><table class="tbl"><tr><th>#</th><th>Club</th><th>W-L</th><th class="n">K±</th><th class="n">Pts</th></tr>
       ${L.table.map(r => `<tr class="${r.zone} ${r.clubId === c.id ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.name.replace(/ CPU$/, ''))}${r.cpu ? '<span class="cpu">CPU</span>' : ''}</td>
@@ -505,6 +534,7 @@ async function loadLeague() {
     $(id).onclick = async e => { const b = e.target.closest('button'); if (!b) return;
       const plan = Object.assign({}, v.gamePlan, { [key]: b.dataset.k });
       try { await api(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify(plan) }); toast('Game plan saved.', 'good'); loadLeague(); } catch (err) { toast(err.message, 'bad'); } };
+  $('dpOpen').onclick = () => DraftPlan.open(state.club, v.draftPlan, () => loadLeague());
   el.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => watchFixture(b.dataset.watch));
   $('devbar') && ($('devbar').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     b.disabled = true; b.textContent = 'Simming…';
@@ -574,7 +604,7 @@ async function openPlayer(id) {
   $('scrim').classList.add('open'); $('sheet').classList.add('open');
 }
 function closeSheet() { $('scrim').classList.remove('open'); $('sheet').classList.remove('open'); }
-$('scrim').onclick = closeSheet;
+$('scrim').onclick = () => { if (!(DraftPlan.isOpen && DraftPlan.dirty) || window.confirm('Discard your changes to the draft plan?')) closeSheet(); };
 
 function renderSheet() {
   const p = state.player, c = state.club, rules = state.rules;
@@ -646,5 +676,6 @@ setView(['team', 'fa', 'league', 'match'].includes(localStorage.getItem('omm.vie
   } catch (e) { toast('Could not reach the API: ' + e.message, 'bad'); }
 })();
 </script>
+<script src="/draft-plan.js"></script>
 </body>
 </html>
