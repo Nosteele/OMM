@@ -74,6 +74,10 @@ button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);borde
 .card.gone.ban{border-color:#7a2a2a}.card.gone.ban::after{content:"";position:absolute;inset:0;background:linear-gradient(45deg,transparent 47%,#e2483d 47% 53%,transparent 53%);pointer-events:none}
 button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .seq i.now{background:var(--gold);border-color:var(--gold);color:#221a00;animation:bcBlink 1s steps(2) infinite}
+.phonetog{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);cursor:pointer}
+.phonetog input{width:18px;height:18px;accent-color:var(--tide)}
+.phoneframe{position:fixed;inset:0;z-index:50;background:#06080c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px}
+.phoneframe iframe{width:390px;height:min(844px,calc(100vh - 70px));border:0;border-radius:28px;box-shadow:0 0 0 10px #1c222d,0 0 0 12px #2c3546;background:var(--bg)}
 .bc-call{text-align:center;font:700 13px "Chakra Petch";letter-spacing:.14em;text-transform:uppercase;padding:6px;margin-bottom:8px;border-radius:3px;background:var(--panel)}
 .bc-call.me{background:var(--tide);color:#071019}.bc-call.opp{background:color-mix(in srgb,var(--ember) 30%,var(--panel))}
 .bc{display:grid;grid-template-columns:var(--bw) minmax(0,1fr) var(--bw);gap:8px;align-items:start}
@@ -128,6 +132,13 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .seq{margin:6px 0}.seq i{height:16px}.bc-call{padding:4px;margin-bottom:6px}
 .detail{grid-template-columns:44px minmax(0,1fr);padding:8px;gap:4px 10px;margin-top:6px;font-size:12px;line-height:1.35}.detail img,.detail svg{width:44px;height:44px}.detail h3{font-size:15px}.detail button{grid-column:1/-1;min-height:42px}
 .bc-foot{margin-top:6px}.bc-foot button{min-height:36px;font-size:13px}
+}
+@media(max-width:599px){
+.pc{height:50px}.pc img{width:48px;height:48px;top:0}.pc .tx{padding:4px 50px 2px 8px}.bc-col.r .pc .tx{padding:4px 8px 2px 50px}.pc .pn{font-size:14px}.pc .rl{font-size:8.5px}
+.seq{gap:2px}.seq i{font-size:9px;border-width:1.5px}.banrow{margin:4px 0 0}.bs{width:28px;height:28px}
+.bc .detail{position:sticky;bottom:0;grid-template-columns:40px minmax(0,1fr) auto;align-items:center}.detail img,.detail svg{width:40px;height:40px}
+.detail h3{font-size:14px}.detail .sw{display:none}.detail .abd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px}
+.detail button{grid-column:auto;min-height:44px;padding:0 14px}.detail .lname{display:none}
 }
 @media(min-width:600px) and (max-width:999px){.pc{height:76px}.pc img{width:72px;height:72px;top:1px}.pc .tx{padding-right:76px}.bc-col.r .pc .tx{padding-left:76px}.pc .pn{font-size:18px}.bc-tm{font-size:18px}.bc-tm .nm{font-size:inherit}}
 /* tactics */
@@ -187,7 +198,7 @@ th{color:var(--mute);font-weight:500}
 <div class="wrap">
 <header class="top">
   <div><h1>OMM <span class="mute" style="font-weight:500">match prototype</span></h1></div>
-  <div class="small mute" id="played"></div>
+  <div class="row"><span class="small mute" id="played"></span><label class="phonetog" id="phoneTog"><input type="checkbox" id="phoneView"> Phone view</label></div>
 </header>
 
 <section class="screen show" id="s-setup">
@@ -2945,10 +2956,10 @@ function renderDetail(id) {
   const open = OMM.available(draft).some(a => a.id === id);
   const banStep = can && OMM.DRAFT_ORDER[draft.step][0] === 'ban';
   d.innerHTML = `${champImg(c)}<div><h3>${c.name} <span class="small mute" style="text-transform:none">${c.cls} · ${c.roles.join(' / ')}</span></h3>
-    <div><b>${c.ab.name}.</b> ${c.desc}</div>
-    <div class="small mute">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
+    <div class="abd"><b>${c.ab.name}.</b> ${c.desc}</div>
+    <div class="small mute sw">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
     <div class="small">${fans.length ? `<span class="tide">★ ${esc(fans.map(p => p.name + ' ' + p.mast[c.id]).join(', '))}</span> ` : ''}${foes.length ? `<span class="ember">Their ${esc(foes.map(p => p.name).join(', '))} plays this</span>` : ''}</div></div>
-    ${can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'} ${c.name}</button>` : '<span></span>'}`;
+    ${can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'}<span class="lname"> ${c.name}</span></button>` : '<span></span>'}`;
   const b = $('lockBtn'); if (b) b.onclick = () => lock(id);
 }
 $('grid').addEventListener('click', e => {
@@ -3319,6 +3330,27 @@ $('goMatch').onclick = () => startMatch(false);
 
 // ---------- Boot ----------
 newClubs(false); renderSetup();
+{
+  // Phone view (standalone page only): shows this page in a 390x844 frame so the phone layout can be checked on a PC.
+  const inFrame = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
+  if (EMBED || inFrame) $('phoneTog').style.display = 'none';
+  else {
+    let frame = null;
+    const set = on => {
+      try { store && store.setItem('omm.phoneView', on ? '1' : ''); } catch (e) {}
+      $('phoneView').checked = on;
+      if (on && !frame) {
+        frame = document.createElement('div'); frame.className = 'phoneframe';
+        frame.innerHTML = `<label class="phonetog"><input type="checkbox" checked> Phone view (390 × 844)</label><iframe title="Phone view" src="${esc(location.href.split('#')[0])}"></iframe>`;
+        frame.querySelector('input').onchange = () => set(false);
+        document.body.appendChild(frame); document.body.style.overflow = 'hidden';
+      } else if (!on && frame) { frame.remove(); frame = null; document.body.style.overflow = ''; }
+    };
+    $('phoneView').onchange = e => set(e.target.checked);
+    let saved = false; try { saved = !!(store && store.getItem('omm.phoneView')); } catch (e) {}
+    if (saved) set(true);
+  }
+}
 if (EMBED) {
   // One server match per embed: no free rematches or opponent rerolls, and the shell owns the header.
   document.querySelector('header.top').style.display = 'none';
