@@ -23,7 +23,7 @@ public class TutorialTests(ApiFactory f) : IClassFixture<ApiFactory>
         var t = await Tutorial(id);
         Assert.False((bool)t["done"]!);
         Assert.Equal("sign", Current(t));
-        Assert.Equal(new[] { "sign", "lineup", "draft", "match", "league" }, t["steps"]!.AsArray().Select(s => (string)s!["key"]!));
+        Assert.Equal(new[] { "sign", "lineup", "plan", "draft", "match", "league" }, t["steps"]!.AsArray().Select(s => (string)s!["key"]!));
 
         foreach (var role in Roles)
         {
@@ -35,6 +35,10 @@ public class TutorialTests(ApiFactory f) : IClassFixture<ApiFactory>
 
         var lineup = (await (await http.PutAsJsonAsync($"/api/clubs/{id}/lineup", new { playerIds = Array.Empty<Guid>() })).Content.ReadFromJsonAsync<JsonNode>())!;
         Assert.Equal(5, lineup["lineup"]!.AsArray().Count(x => x is not null));
+        Assert.Equal("plan", Current(await Tutorial(id)));
+
+        // Saving a game plan (the AFK strategy for league matches) ticks the plan step.
+        Assert.Equal(HttpStatusCode.OK, (await http.PutAsJsonAsync($"/api/clubs/{id}/game-plan", new { aggr = "aggressive", focus = "objectives" })).StatusCode);
         Assert.Equal("draft", Current(await Tutorial(id)));
 
         Assert.Equal(HttpStatusCode.OK, (await http.PutAsJsonAsync($"/api/clubs/{id}/draft-plan", new { bans = Array.Empty<string>() })).StatusCode);

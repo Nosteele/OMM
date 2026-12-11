@@ -718,7 +718,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         }
         Guid leagueId;
         await using (var cmd = new NpgsqlCommand(@"insert into leagues (split_id, tier, number, starter)
-            values (@s, @t, (select coalesce(max(number), @base) + 1 from leagues where split_id = @s and starter), true) returning id", conn, tx))
+            values (@s, @t, (select greatest(coalesce(max(number), 0), @base) + 1 from leagues where split_id = @s and number > @base), true) returning id", conn, tx))
         {
             cmd.Parameters.AddWithValue("s", split.Id);
             cmd.Parameters.AddWithValue("t", (short)Ladder.Bottom);
@@ -908,7 +908,10 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
 
     public async Task<GamePlan?> SetPlan(Guid clubId, GamePlan plan)
     {
-        await using var cmd = db.CreateCommand("update clubs set game_plan = @p where id = @c returning id");
+        // Saving a game plan also ticks the tutorial's "plan" step.
+        await using var cmd = db.CreateCommand(@"update clubs set game_plan = @p,
+            tutorial_seen = case when 'plan' = any(tutorial_seen) then tutorial_seen else tutorial_seen || 'plan'::text end
+            where id = @c returning id");
         cmd.Parameters.AddWithValue("c", clubId);
         cmd.Parameters.Add(new NpgsqlParameter("p", NpgsqlDbType.Jsonb)
             { Value = JsonSerializer.Serialize(new { aggr = plan.Aggr, focus = plan.Focus }) });

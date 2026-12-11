@@ -562,7 +562,7 @@ async function loadLeague() {
     <div class="rec" style="margin-top:10px"><div><div class="big">${fmt(v.balance)}</div><div class="sub">Balance</div></div>
       <div><div class="big">${esc(v.tierName)}</div><div class="sub">Tier</div></div>
       <div><div class="big">${L ? (L.table.find(r => r.clubId === c.id)?.place ?? '–') : '–'}</div><div class="sub">Place</div></div></div></div>`;
-  html += `<div class="card"><h3>Game plan</h3><div class="sub">Used for every league match until you change it.</div>
+  html += `<div class="card" id="gpCard"><h3>Game plan</h3><div class="sub">Your AFK strategy: the server plays every league match with it until you change it.</div>
     <div class="section">Aggression</div><div class="seg" id="gpAggr">${Object.entries(AGGR).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.aggr === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="section">Focus</div><div class="seg" id="gpFocus">${Object.entries(FOCUS).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.focus === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
   html += DraftPlan.cardHtml(v.draftPlan);
@@ -594,7 +594,7 @@ async function loadLeague() {
   for (const [id, key] of [['gpAggr', 'aggr'], ['gpFocus', 'focus']])
     $(id).onclick = async e => { const b = e.target.closest('button'); if (!b) return;
       const plan = Object.assign({}, v.gamePlan, { [key]: b.dataset.k });
-      try { await api(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify(plan) }); toast('Game plan saved.', 'good'); loadLeague(); } catch (err) { toast(err.message, 'bad'); } };
+      try { await api(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify(plan) }); toast('Game plan saved.', 'good'); loadLeague(); loadTutorial(); } catch (err) { toast(err.message, 'bad'); } };
   $('dpOpen').onclick = () => DraftPlan.open(state.club, v.draftPlan, () => { loadLeague(); loadTutorial(); });
   el.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => watchFixture(b.dataset.watch));
   $('devbar') && ($('devbar').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
@@ -762,9 +762,15 @@ function tutorialCopy(step) {
         setView('team');
         try { state.club = await api(`/clubs/${c.id}/lineup`, { method: 'PUT', body: JSON.stringify({ playerIds: c.lineup.filter(Boolean) }) }); renderClub(); loadTutorial(); }
         catch (e) { toast(e.message, 'bad'); } } };
+    case 'plan': return {
+      title: 'Set your AFK game plan',
+      text: 'League matches are played by the server at fixed kickoffs while you’re away. Your game plan is how your team plays them: aggression (safe, balanced, aggressive) and focus (objectives, teamfights, split push). Pick one on the League tab.',
+      go: 'Show me', act: async () => {
+        setView('league'); await loadLeague();
+        const card = $('gpCard'); if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.style.borderColor = 'var(--accent)'; } } };
     case 'draft': return {
       title: 'Leave a draft plan',
-      text: 'League matches are played by the server at fixed kickoffs, so you don’t need to be online. Your draft plan tells it which roles to pick first and which champions you want. Start from a preset if you like.',
+      text: 'The server also drafts for you at kickoff. Your draft plan tells it which roles to pick first, which champions you want for each role and what to answer their picks with. Start from a preset if you like.',
       go: 'Open draft plan', act: async () => {
         setView('league');
         const [plan] = await Promise.all([api(`/clubs/${c.id}/draft-plan`), DraftPlan.load()]);
@@ -774,11 +780,20 @@ function tutorialCopy(step) {
       text: 'Try your team against a CPU side near your level. You draft, pick tactics and make three coaching calls. Friendlies don’t count for the league.',
       go: 'Play vs CPU', act: () => { setView('match'); $('playCpu').click(); } };
     case 'league': {
+      // Three short pages: this week, the weekly ladder, money and staying active.
       const v = state.tutLeague, rounds = v?.league ? new Set(v.league.fixtures.map(f => f.round)).size : 0;
-      const text = v?.starter
-        ? `This week you play a Starter League: you and 7 CPU clubs, ${rounds} round${rounds === 1 ? '' : 's'}${rounds < 7 ? ' (shortened because you joined mid-week)' : ''}, simmed by the server at each kickoff. On ${when(v.nextDrawAt)} you join the weekly ladder in the bottom tier: 8-club leagues, 7 rounds Monday to Thursday, top 4 to the weekend playoffs, champion goes up, 7th and 8th go down.`
-        : 'You join the weekly ladder at the next draw (Sunday 23:00): 8-club leagues, 7 rounds Monday to Thursday, top 4 to the weekend playoffs, champion goes up, 7th and 8th go down.';
-      return { title: 'Your first week', text, go: 'Got it', act: () => { setView('league'); tutorialUpdate({ seen: 'league' }); } };
+      const page = state.tutPage || 0;
+      const pages = [
+        { title: 'Your first week: the Starter League', text: v?.starter
+          ? `You and 7 CPU clubs, ${rounds} round${rounds === 1 ? '' : 's'}${rounds < 7 ? ' (shortened because you joined mid-week)' : ''}. The server plays each one at its kickoff with your starting five, game plan and draft plan, so you just check in for the results and replays. No playoffs or relegation here.`
+          : 'You join the weekly ladder at the next draw (Sunday 23:00). Until then, set up your team and play friendlies.' },
+        { title: 'Then the weekly ladder', text: `${v?.starter ? `On ${when(v.nextDrawAt)}` : 'Every Sunday night'} you’re drawn into an 8-club league in the bottom tier. 7 rounds Monday to Thursday at 12:00 and 20:00, top 4 play the weekend playoffs, the champion goes up a tier and 7th and 8th go down. Four weeks make a Season.` },
+        { title: 'Coins and staying sharp', text: 'You earn coins for every win, a payout by final place and tier income each week, and pay a quarter of your Season wages. Lineups, game plan and draft plan lock 10 minutes before each kickoff. Don’t open the app for 14 days and your club drops out of the ladder.' },
+      ];
+      const last = page >= pages.length - 1;
+      return { ...pages[page], pager: `${page + 1}/${pages.length}`, go: last ? 'Got it, let’s play' : 'Next', act: () => {
+        setView('league');
+        if (last) { state.tutPage = 0; tutorialUpdate({ seen: 'league' }); } else { state.tutPage = page + 1; renderCoach(); } } };
     }
   }
 }
@@ -795,7 +810,7 @@ function renderCoach() {
   el.className = 'coach'; el.onclick = null;
   el.innerHTML = `<div class="row spread"><span class="sub">Step ${i + 1} of ${t.steps.length}</span><button class="link" id="coachMin">Hide</button></div>
     <div class="steps">${t.steps.map((s, k) => `<i class="${s.done ? 'done' : k === i ? 'now' : ''}"></i>`).join('')}</div>
-    <h4>${esc(copy.title)}</h4><p>${esc(copy.text)}</p>
+    <h4>${esc(copy.title)}${copy.pager ? ` <span class="sub">· ${copy.pager}</span>` : ''}</h4><p>${esc(copy.text)}</p>
     <div class="acts"><button class="primary" id="coachGo">${esc(copy.go)}</button>
       ${step.skippable && step.key !== 'league' ? '<button id="coachSkip">Skip this step</button>' : ''}
       <button class="link" id="coachOff" style="margin-left:auto">Skip tutorial</button></div>`;

@@ -10,4 +10,9 @@
     <PackageReference Include="Npgsql" Version="8.0.5" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Database migrations, applied on startup by Migrations.cs -->
+    <EmbeddedResource Include="..\..\db\*.sql" LogicalName="Omm.Api.db.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

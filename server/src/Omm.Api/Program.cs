@@ -21,6 +21,9 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamin
 
 var app = builder.Build();
 
+// Bring the database up to date (every server/db/*.sql not yet recorded in schema_migrations) before anything uses it.
+await Migrations.Apply(app.Services.GetRequiredService<NpgsqlDataSource>(), app.Logger);
+
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
@@ -44,7 +47,10 @@ api.MapPost("/clubs", async (NewClub body, Market m, LeagueService league) =>
     if (string.IsNullOrEmpty(name) || name.Length > 40) return Results.BadRequest(new { error = "bad_name" });
     var club = await m.CreateClub(name);
     if (club is null) return Results.Conflict(new { error = "name_taken" });
-    await league.Join(club.Id);   // a Starter League vs 7 CPU clubs for the rest of the week, then the next weekly draw
+    // A Starter League vs 7 CPU clubs for the rest of the week, then the next weekly draw. The club exists either way:
+    // if this fails it still joins the next draw, so creating a club never errors out half-done.
+    try { await league.Join(club.Id); }
+    catch (Exception e) { app.Logger.LogError(e, "Starter League for {Club} failed; it joins the next draw", club.Id); }
     return Results.Created($"/api/clubs/{club.Id}", club);
 });
 

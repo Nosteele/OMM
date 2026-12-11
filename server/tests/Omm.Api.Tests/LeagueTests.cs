@@ -121,9 +121,16 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
             var input = (await Get($"/api/fixtures/{(string)fx!["id"]!}"))["input"]!;
             var t = (string?)fx["home"]!["clubId"] == clubs[0].Id.ToString() ? 0 : 1;
             var team = input["teams"]![t]!;
-            var first = input["draft"]!.AsArray().First(d => (int)d!["team"]! == t)!;
-            Assert.Equal("Support priority", (string)first["why"]!);
-            Assert.Contains((string)team["lineup"]![4]!, new[] { "pell", "galefinch" });
+            // The draft opens with bans, so look at the side's first pick: its plan's Support, unless Pell was banned or taken first.
+            var draft = input["draft"]!.AsArray();
+            var first = draft.First(d => (int)d!["team"]! == t && (string?)d["kind"] == "pick")!;
+            var before = draft.TakeWhile(d => d != first).Select(d => (string?)d!["id"]).ToHashSet();
+            if (before.Contains("pell")) Assert.EndsWith(" priority", (string)first["why"]!);   // Pell banned or taken: the plan moves on
+            else
+            {
+                Assert.Equal("Support priority", (string)first["why"]!);
+                Assert.Contains((string)team["lineup"]![4]!, new[] { "pell", "galefinch" });
+            }
             Assert.Null(input["teams"]![1 - t]!["lineup"]);   // the CPU or club without a plan drafts with the AI
             Assert.Equal((int)fx["winner"]!, Replay(input));
         }
