@@ -52,63 +52,101 @@ function renderSetup() {
 }
 
 // ---------- Draft ----------
+// Broadcast-style champ select: each club's five players sit in role order down its side, with the
+// champion the lineup solver would give them. The active pick slot glows and previews the hovered champion.
+const TURN_S = 30, AI_HOVER = 0.5, AI_LOCK = 1.7;
+let aiPick = null, flash = null;
+const abbr = n => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w.map(x => x[0]).join('').slice(0, 3) : w[0].slice(0, 3)).toUpperCase(); };
+const champImg = (c, cls = '') => SPR.has(c.id) ? `<img class="${cls}" src="${SPR.champ(c.id).url}" alt="" style="--bgc:${c.color}55">` : glyph(c);
 function startDraft() {
-  draft = OMM.newDraft(); sel = null; turnStart = performance.now();
+  draft = OMM.newDraft(); sel = null; aiPick = null; flash = null; turnStart = performance.now();
   show('s-draft'); renderDraft();
   clearInterval(draftTimer); draftTimer = setInterval(draftTick, 200);
 }
 const myTurn = () => draft.step < OMM.DRAFT_ORDER.length && OMM.DRAFT_ORDER[draft.step][1] === 0;
 const suggestion = () => OMM.aiChoice(draft, 0, rosters, OMM.makeRng(draft.step * 7919 + 13));
 function lock(id) {
-  OMM.applyDraft(draft, id); sel = null; turnStart = performance.now();
-  if (draft.step >= OMM.DRAFT_ORDER.length) { clearInterval(draftTimer); setTimeout(startTactics, 600); }
+  const t = OMM.DRAFT_ORDER[draft.step][1];
+  OMM.applyDraft(draft, id); sel = null; aiPick = null; flash = [t, id]; turnStart = performance.now();
+  if (draft.step >= OMM.DRAFT_ORDER.length) { clearInterval(draftTimer); setTimeout(startTactics, 900); }
   renderDraft();
 }
 function draftTick() {
   if (draft.step >= OMM.DRAFT_ORDER.length) return;
   const el = (performance.now() - turnStart) / 1000;
-  if (!myTurn()) { if (el > 0.9) lock(OMM.aiChoice(draft, 1, rosters, rng)); return; }
-  const left = Math.max(0, 30 - el);
+  if (!myTurn()) {
+    $('tbarI').style.width = Math.max(0, 1 - el / AI_LOCK) * 100 + '%';
+    if (el > AI_HOVER && !aiPick) { aiPick = OMM.aiChoice(draft, 1, rosters, rng); renderDraft(); }
+    if (el > AI_LOCK && aiPick) lock(aiPick);
+    return;
+  }
+  const left = Math.max(0, TURN_S - el);
   $('timer').textContent = Math.ceil(left);
+  $('timer').classList.toggle('low', left <= 10);
+  $('tbarI').style.width = (left / TURN_S * 100) + '%';
   if (left <= 0) lock(sel || suggestion());
+}
+// For team t: [{ player, champ, preview }] in roster (role) order, with `hover` placed where it would land.
+function slots(t, hover) {
+  const ids = draft.picks[t].concat(hover ? [hover] : []);
+  const asg = OMM.bestAssignment(ids.map(id => CHAMP[id]), rosters[t]);
+  return rosters[t].map((p, i) => { const id = asg[i] != null ? ids[asg[i]] : null; return { p, id, preview: !!hover && id === hover }; });
 }
 function renderDraft() {
   const done = draft.step >= OMM.DRAFT_ORDER.length;
-  const [kind, team] = done ? ['', 0] : OMM.DRAFT_ORDER[draft.step];
-  const cnt = { b: [0, 0], p: [0, 0] };
-  $('seq').innerHTML = OMM.DRAFT_ORDER.map(([k, t], i) => `<i class="${i < draft.step ? (k === 'ban' ? 'b' : 'p') + t : ''} ${i === draft.step ? 'now' : ''}" title="${k} ${t ? oppClub : MY}"></i>`).join('');
+  const [, team] = done ? ['', -1] : OMM.DRAFT_ORDER[draft.step];
+  let run = 0; if (!done) for (let i = draft.step; i < OMM.DRAFT_ORDER.length && OMM.DRAFT_ORDER[i][1] === team; i++) run++;
+  const names = [MY, oppClub];
+  $('dName0').textContent = MY; $('oppName2').textContent = oppClub;
+  for (const t of [0, 1]) { $('dAb' + t).textContent = abbr(names[t]); $('dTm' + t).classList.toggle('on', team === t); }
+  $('seq').innerHTML = OMM.DRAFT_ORDER.map(([, t], i) => `<i class="f${t} ${i < draft.step ? 'p' + t : ''} ${i === draft.step ? 'now' : ''}" title="Pick ${i + 1}: ${esc(names[t])}">${i + 1}</i>`).join('');
   $('phase').textContent = done ? 'Draft complete' : `Pick ${draft.step + 1} of ${OMM.DRAFT_ORDER.length}`;
-  $('turnText').innerHTML = done ? 'Locked in' : team === 0 ? `Your ${kind}` : `<span class="ember">${esc(oppClub)}</span> is ${kind === 'ban' ? 'banning' : 'picking'}…`;
-  $('timer').textContent = done || team ? '' : '30';
+  const call = $('turnText');
+  call.className = 'bc-call ' + (done ? '' : team === 0 ? 'me' : 'opp');
+  call.textContent = done ? 'Lineups locked' : team === 0 ? (run > 1 ? `Your pick · ${run} in a row` : 'Your pick') : `${oppClub} ${run > 1 ? `picking ${run}` : 'picking'}`;
+  $('timer').textContent = done || team ? '' : String(TURN_S); $('timer').classList.remove('low');
+  $('tbar').className = 'tbar' + (team === 1 ? ' r' : ''); $('tbarI').style.width = done ? '0' : team === 1 ? '100%' : '100%';
   $('autoDraft').disabled = done;
-  for (const t of [0, 1]) {
-    $('picks' + t).innerHTML = [0, 1, 2, 3, 4].map(i => { const id = draft.picks[t][i]; const c = id && CHAMP[id]; return `<div class="slot">${c ? glyph(c) + `<span>${c.name}<span class="who">${c.cls} · ${c.roles.join('/')}</span></span>` : '<span class="mute small">…</span>'}</div>`; }).join('');
-  }
-  const taken = new Set([...draft.bans[0], ...draft.bans[1], ...draft.picks[0], ...draft.picks[1]]);
   const sug = !done && myTurn() ? suggestion() : null;
+  const hover = [team === 0 ? (sel || sug) : null, team === 1 ? aiPick : null];
+  for (const t of [0, 1]) {
+    const S = slots(t, hover[t] && OMM.available(draft).some(a => a.id === hover[t]) ? hover[t] : null);
+    // Glow the slot the hovered champion lands in, or every open slot while nothing is hovered.
+    const anyPrev = S.some(s => s.preview);
+    $('picks' + t).innerHTML = S.map(({ p, id, preview }) => {
+      const c = id && CHAMP[id];
+      const live = team === t && (preview || (!anyPrev && !id));
+      const m = c && p.mastery.includes(c.id);
+      const fl = flash && flash[0] === t && flash[1] === id;
+      return `<div class="pc ${live ? 'live' : ''} ${preview ? 'hov' : ''} ${fl ? 'lock' : ''}" style="--bgc:${c ? c.color : 'transparent'}">
+        <span class="art"></span>${c ? `<img src="${SPR.has(c.id) ? SPR.champ(c.id).url : ''}" alt="">` : ''}
+        <span class="tx"><span class="rl">${p.role} · ${p.rating}</span><span class="pn">${esc(p.name)}</span><span class="cn">${c ? `${m ? '<span class="st">★</span> ' : ''}${c.name}${preview ? '?' : ''}${c.roles.includes(p.role) ? '' : ' · off-role'}` : live ? 'Picking…' : '&nbsp;'}</span></span></div>`;
+    }).join('');
+  }
+  flash = null;
+  const by = {}; for (const t of [0, 1]) for (const id of draft.picks[t]) by[id] = t;
   $('grid').innerHTML = CHAMPS.map(c => {
     const fans = rosters[0].filter(p => p.mastery.includes(c.id)).map(p => p.name);
-    return `<button class="card ${taken.has(c.id) ? 'gone' : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}">
-      ${c.id === sug ? '<span class="sug">Plan</span>' : ''}${glyph(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls} · ${c.roles.join('/')}</span>
-      ${fans.length ? `<span class="star">★ ${esc(fans.join(', '))}</span>` : ''}</button>`;
+    return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
+      ${c.id === sug ? '<span class="sug">PLAN</span>' : ''}${fans.length ? `<span class="star" title="${esc(fans.join(', '))}">★</span>` : ''}${champImg(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls}</span></button>`;
   }).join('');
   renderDetail(sel || sug);
 }
 function renderDetail(id) {
   const d = $('detail');
-  if (!id) { d.innerHTML = '<div></div><div class="mute">Waiting…</div><div></div>'; return; }
+  if (!id) { d.innerHTML = `<div></div><div class="mute">${draft.step >= OMM.DRAFT_ORDER.length ? 'Heading to lineups and tactics…' : `Waiting for ${esc(oppClub)}…`}</div><div></div>`; return; }
   const c = CHAMP[id];
   const strong = OMM.COUNTERS[c.cls].join(', ');
   const weak = Object.keys(OMM.COUNTERS).filter(k => OMM.COUNTERS[k].includes(c.cls)).join(', ');
   const fans = rosters[0].filter(p => p.mastery.includes(c.id));
   const foes = rosters[1].filter(p => p.mastery.includes(c.id));
   const can = myTurn() && draft.step < OMM.DRAFT_ORDER.length;
-  const kind = can ? OMM.DRAFT_ORDER[draft.step][0] : '';
-  d.innerHTML = `${glyph(c)}<div><h3>${c.name} <span class="small mute">${c.cls} · ${c.roles.join(' / ')}</span></h3>
+  const open = OMM.available(draft).some(a => a.id === id);
+  d.innerHTML = `${champImg(c)}<div><h3>${c.name} <span class="small mute" style="text-transform:none">${c.cls} · ${c.roles.join(' / ')}</span></h3>
     <div><b>${c.ab.name}.</b> ${c.desc}</div>
-    <div class="small mute">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}. ${c.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
-    <div class="small">${fans.length ? `<span class="tide">★ Mastered by ${esc(fans.map(p => p.name + ' (' + p.role + ', ' + p.mast[c.id] + ')').join(', '))}</span> ` : ''}${foes.length ? `<span class="ember">Their ${esc(foes.map(p => p.name + ' (' + p.role + ')').join(', '))} plays this</span>` : ''}</div></div>
-    ${can ? `<button class="primary" id="lockBtn" ${CHAMP[id] && !OMM.available(draft).some(a => a.id === id) ? 'disabled' : ''}>${kind === 'ban' ? 'Ban' : 'Pick'} ${c.name}</button>` : '<span></span>'}`;
+    <div class="small mute">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
+    <div class="small">${fans.length ? `<span class="tide">★ ${esc(fans.map(p => p.name + ' ' + p.mast[c.id]).join(', '))}</span> ` : ''}${foes.length ? `<span class="ember">Their ${esc(foes.map(p => p.name).join(', '))} plays this</span>` : ''}</div></div>
+    ${can ? `<button class="primary" id="lockBtn" ${open ? '' : 'disabled'}>Lock in ${c.name}</button>` : '<span></span>'}`;
   const b = $('lockBtn'); if (b) b.onclick = () => lock(id);
 }
 $('grid').addEventListener('click', e => {
@@ -118,7 +156,7 @@ $('grid').addEventListener('click', e => {
 });
 $('autoDraft').onclick = () => {
   while (draft.step < OMM.DRAFT_ORDER.length) { const t = OMM.DRAFT_ORDER[draft.step][1]; OMM.applyDraft(draft, t === 0 ? suggestion() : OMM.aiChoice(draft, 1, rosters, rng)); }
-  clearInterval(draftTimer); renderDraft(); setTimeout(startTactics, 500);
+  aiPick = null; clearInterval(draftTimer); renderDraft(); setTimeout(startTactics, 500);
 };
 
 // ---------- Tactics ----------
@@ -447,7 +485,7 @@ if (EMBED) {
   $('again').textContent = 'Back to the match lobby';
   for (const el of document.querySelectorAll('h3.tide, .score .tide.small')) if (el.textContent === 'Tide') el.textContent = MY;
   const hp = document.querySelectorAll('.hero p');
-  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Ban and pick five champions, set your tactics, then watch the match. You get three coaching calls.`;
+  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Draft five champions, set your tactics, then watch the match. You get three coaching calls.`;
   hp[1].textContent = 'Exhibition vs CPU. Your starting five from the Team tab play. Only the first result counts.';
 }
 {
