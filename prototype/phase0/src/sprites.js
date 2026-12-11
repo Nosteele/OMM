@@ -1,18 +1,18 @@
 // Pixel-art sprites (32x32), drawn in code. No DOM needed to build the pixel grids; canvases are made lazily in the browser.
 const SPR = (() => {
 const OL='#120c1e';
-function mk(fn){
-  const g=[...Array(32)].map(()=>Array(32).fill(null));
-  const p=(x,y,c)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&x<32&&y>=0&&y<32)g[y][x]=c};
+function mk(fn,n=32){
+  const g=[...Array(n)].map(()=>Array(n).fill(null));
+  const p=(x,y,c)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&x<n&&y>=0&&y<n)g[y][x]=c};
   const r=(x,y,w,h,c)=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)p(x+i,y+j,c)};
   const e=(cx,cy,rx,ry,c)=>{for(let y=Math.floor(cy-ry-1);y<=cy+ry+1;y++)for(let x=Math.floor(cx-rx-1);x<=cx+rx+1;x++){const dx=(x-cx)/(rx+.5),dy=(y-cy)/(ry+.5);if(dx*dx+dy*dy<=1)p(x,y,c)}};
   const o=(cx,cy,rx,ry,c)=>{for(let a=0;a<360;a+=4)p(cx+rx*Math.cos(a*Math.PI/180),cy+ry*Math.sin(a*Math.PI/180),c)};
   const l=(x0,y0,x1,y1,c)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))||1;for(let i=0;i<=n;i++)p(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,c)};
-  const m=(x,y,w,h,c)=>{r(x,y,w,h,c);r(32-x-w,y,w,h,c)};
+  const m=(x,y,w,h,c)=>{r(x,y,w,h,c);r(n-x-w,y,w,h,c)};
   const mp=(x,y,c)=>{p(x,y,c);p(31-x,y,c)};
   fn({p,r,e,o,l,m,mp});
   const out=g.map(row=>row.slice());
-  for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(!g[y][x]){
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(!g[y][x]){
     if((g[y-1]&&g[y-1][x])||(g[y+1]&&g[y+1][x])||g[y][x-1]||g[y][x+1])out[y][x]=OL;
   }
   return out;
@@ -185,10 +185,10 @@ const minion = (t, ranged) => mk(({ p, r, e, l, m, mp }) => {
   p(11, 13, T.c); p(20, 13, T.c); p(10, 12, T.c); p(21, 12, T.c);
 });
 
-const canvasOf = grid => {
-  const c = document.createElement('canvas'); c.width = c.height = 32;
+const canvasOf = (grid, n = 32) => {
+  const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d');
-  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) { const v = grid[y][x]; if (v) { g.fillStyle = v; g.fillRect(x, y, 1, 1); } }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = grid[y][x]; if (v) { g.fillStyle = v; g.fillRect(x, y, 1, 1); } }
   return c;
 };
 // Idle bob: everything above the feet (row 27) drops one pixel.
@@ -208,5 +208,9 @@ return {
   mon: type => once('m' + type, () => canvasOf(type === 'warden' ? warden : colossus)),
   minion: (t, ranged) => once('n' + t + ranged, () => [false, true].map(fl => canvasOf(fl ? flip(minion(t, ranged)) : minion(t, ranged)))),
   has: id => !!CHAMP_DRAW[id],
+  // Draw a champion's pixels into another mk() canvas (for variants such as an unloaded weapon).
+  drawChamp: (id, api) => CHAMP_DRAW[id](api),
+  // One-off sprite of size n: build(api) draws with the same helpers as the champions.
+  custom: (n, build) => canvasOf(mk(build, n), n),
 };
 })();
