@@ -58,9 +58,21 @@ const NOTES = {
   cogsley: ['Twin brass bullets with muzzle flashes and ejected shells.', 'Overwind: the key spins, steam vents, and he glows hot while firing twice as fast.'],
   pell: ['A bee that zigzags to the target.', 'Honey Swarm: bees spiral out from the lantern and allies in range sparkle as they heal.'],
   galefinch: ['A wind-gust crescent with trailing streaks.', 'Updraft: a mini kite flies to the ally and wind spirals around them as the shield lands.'],
+  sam: ['A three-claw orange swipe with a puff of fur.', 'Nine Lives Pounce: Sam crouches, leaps in an arc onto the target and lands with a claw rake and paw-print sparks.'],
+  krit: ['A rusted greatsword chop trailing grave-teal sparks.', 'Grave Rise: Krit plunges the blade into the ground; skeletal hands burst up in a ring and stun everyone caught.'],
+  dirtydom: ['A violet arcane orb with a skull-shaped core.', 'Hexfire Lance: a long green-violet beam of hexfire with runes spinning along it.'],
+  rennet: ['A lobbed pebble from a sling, landing with a dust puff.', 'Rockslide: a shower of boulders rains down on the target area.'],
+  vell: ['A fast feathered arrow with a white trail.', 'Stoop: Vell\'s hawk leaves her shoulder, dives on the target in a streak and returns.'],
+  clatterclaw: ['A pincer snap with a metallic clank.', 'Teapot Tumble: the crab ducks into its teapot shell, rolls in and bursts out with a shockwave that stuns.'],
+  ursel: ['A lumberjack axe swing with wood chips flying.', 'Timber!: Ursel charges and brings the axe down like felling a tree; the target is stunned.'],
+  chime: ['A ringing sound-wave note that pulses out to the target.', 'Toll the Bell: a golden bell drops over the target area and golden rings root enemies inside.'],
+  fizzle: ['A lobbed corked bottle that pops in a green splash.', 'Volatile Flask: a big flask arcs over, shatters and leaves a bubbling acid pool for four seconds.'],
+  gloam: ['A small lantern-light spark that streaks to the target.', 'Beacon: the lantern flares and a ribbon of warm light carries a glowing shield to the ally.'],
 };
-const RANGED = { harpa: 1, inkwell: 1, orrery: 1, cogsley: 1, pell: 1, galefinch: 1 };
-const ALLY_CAST = { pell: 1, galefinch: 1 };
+const RANGED = { harpa: 1, inkwell: 1, orrery: 1, cogsley: 1, pell: 1, galefinch: 1, dirtydom: 1, rennet: 1, vell: 1, chime: 1, fizzle: 1, gloam: 1 };
+const ALLY_CAST = { pell: 1, galefinch: 1, gloam: 1 };
+const SELF = { tollgate: 1, cogsley: 1, pell: 1, krit: 1, clatterclaw: 1, rennet: 1, fizzle: 1 }, AT_SELF = { tollgate: 1, cogsley: 1, pell: 1 };
+const JUMP = { ferra: 1, mothwick: 1, burrowgast: 1, sam: 1, krit: 1, clatterclaw: 1, ursel: 1 }, STUN = { burrowgast: 1, krit: 1, clatterclaw: 1, ursel: 1 };
 const LOOP = [{ k: 'atk', t: 0.3 }, { k: 'atk', t: 1.1 }, { k: 'cast', t: 2.0 }], LEN = 4.4;
 let slow = false, clock = 0, last = performance.now();
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -86,26 +98,27 @@ function frame(st, t) {
   const foeP = { x: st.foeX, y: home.y }, allyP = { x: 52, y: home.y };
   let meP = { x: home.x, y: home.y };
   const fx = [];
-  me.rapidT = 0; foe.stunT = 0; foe.tauntT = 0; foe.tauntBy = null;
-  const castTarget = ALLY_CAST[id] ? 3 : (id === 'tollgate' || id === 'cogsley' || id === 'pell' ? null : 2);
+  me.rapidT = 0; foe.stunT = 0; foe.rootT = 0; foe.tauntT = 0; foe.tauntBy = null;
+  const castTarget = ALLY_CAST[id] ? 3 : (SELF[id] ? null : 2);
   for (const e of st.events) {
     const age = t - e.t; if (age < 0) continue;
     if (e.k === 'atk' && age < A.life.atk) fx.push({ k: 'atk', src: 1, tgt: 2, x: home.x, y: home.y, tx: foeP.x, ty: foeP.y, t: e.t, ranged: !!RANGED[id] });
     if (e.k === 'cast') {
-      const dash = id === 'ferra' || id === 'mothwick' || id === 'burrowgast';
+      const dash = !!JUMP[id];
       if (dash && age < 1.6) meP = { x: age < 1.2 ? foeP.x - 30 : foeP.x - 30 + (home.x - foeP.x + 30) * Math.min(1, (age - 1.2) / 0.4), y: home.y };
       if (id === 'tollgate' && age >= 0.35 && age < 1.75) { foe.tauntT = 1; foe.tauntBy = me; }
-      if (id === 'burrowgast' && age >= 0.3 && age < 1.3) foe.stunT = 1;
+      if (STUN[id] && age >= 0.3 && age < 1.3) foe.stunT = 1;
+      if (id === 'chime' && age >= 0.3 && age < 2.3) foe.rootT = 1;
       if (id === 'cogsley' && age < 4) me.rapidT = 1;
       if (age < A.life.cast) {
-        const tgtP = castTarget === 3 ? allyP : castTarget === 2 ? foeP : (id === 'tollgate' || id === 'cogsley' || id === 'pell' ? home : foeP);
-        fx.push({ k: 'cast', id, src: 1, tgt: castTarget, sx: home.x, sy: home.y, x: tgtP.x, y: tgtP.y, t: e.t, r: id === 'pell' ? 230 : id === 'tollgate' ? 110 : id === 'inkwell' ? 100 : id === 'orrery' ? 95 : 22, label: { harpa: 'Tether Line', tollgate: 'Drop the Portcullis', ferra: 'Undertow', mothwick: 'Snuff', burrowgast: 'Tunnel Up', inkwell: 'Blot', orrery: 'Conjunction', cogsley: 'Overwind', pell: 'Honey Swarm', galefinch: 'Updraft' }[id] });
+        const tgtP = castTarget === 3 ? allyP : castTarget === 2 ? foeP : (AT_SELF[id] ? home : foeP);
+        fx.push({ k: 'cast', id, src: 1, tgt: castTarget, sx: home.x, sy: home.y, x: tgtP.x, y: tgtP.y, t: e.t, r: { pell: 230, tollgate: 110, inkwell: 100, orrery: 95, krit: 90, clatterclaw: 85, rennet: 70, chime: 80, fizzle: 95 }[id] || 22, label: { harpa: 'Tether Line', tollgate: 'Drop the Portcullis', ferra: 'Undertow', mothwick: 'Snuff', burrowgast: 'Tunnel Up', inkwell: 'Blot', orrery: 'Conjunction', cogsley: 'Overwind', pell: 'Honey Swarm', galefinch: 'Updraft', sam: 'Nine Lives Pounce', krit: 'Grave Rise', dirtydom: 'Hexfire Lance', rennet: 'Rockslide', vell: 'Stoop', clatterclaw: 'Teapot Tumble', ursel: 'Timber!', chime: 'Toll the Bell', fizzle: 'Volatile Flask', gloam: 'Beacon' }[id] });
       }
     }
   }
   g.drawImage(bg, 0, 0, 400, 150);
   // Inkwell's pool lasts 4s after Blot.
-  if (id === 'inkwell') for (const e of st.events) { const age = t - e.t; if (e.k === 'cast' && age >= 0.3 && age < 4.3) A.field(g, { x: foeP.x, y: foeP.y + 10, r: 70 }, t); }
+  if (id === 'inkwell' || id === 'fizzle') for (const e of st.events) { const age = t - e.t; if (e.k === 'cast' && age >= 0.3 && age < 4.3) A.field(g, { x: foeP.x, y: foeP.y + 10, r: 70 }, t); }
   const acts = {}, flash = new Set();
   for (const f of fx) { const age = t - f.t; if (acts[f.k] == null || age < acts[f.k]) acts[f.k] = age; if (f.tgt != null && ANIM.flash(id, f, age)) flash.add(f.tgt); }
   const units = [[ally, allyP, 0], [me, meP, 0], [foe, foeP, 1]];
@@ -116,7 +129,7 @@ function frame(st, t) {
     pos.set(u.uid, { x, y, fl });
     g.fillStyle = '#0d1118aa'; g.beginPath(); g.ellipse(p.x, p.y + 16, 24, 9, 0, 0, 7); g.fill();
     g.strokeStyle = TEAM[u.team]; g.lineWidth = 4; g.beginPath(); g.ellipse(p.x, p.y + 16, 22, 8, 0, 0, 7); g.stroke();
-    if ((u.stunT > 0) || (u === foe && id === 'harpa' && fx.some(f => f.k === 'cast' && t - f.t > 0.3 && t - f.t < 1.3))) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y + 16, 30, 12, 0, 0, 7); g.stroke(); }
+    if ((u.stunT > 0) || (u.rootT > 0) || (u === foe && id === 'harpa' && fx.some(f => f.k === 'cast' && t - f.t > 0.3 && t - f.t < 1.3))) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y + 16, 30, 12, 0, 0, 7); g.stroke(); }
     const fr = Math.floor(t * 2.5 + u.uid * 0.37) & 1;
     let cv = (u === me && ANIM.sprite(id, fl, pose)) || SPR.champ(u.def.id).f[fl][fr];
     if (u === me) ANIM.aura(g, id, acts.cast, me, cv, x, y);

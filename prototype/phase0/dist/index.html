@@ -60,11 +60,24 @@ button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);borde
 .tbar{height:6px;background:#0b0e14;margin:2px 0 0;display:flex}
 .tbar i{display:block;height:100%;background:var(--tide);transition:width .2s linear}
 .tbar.r{justify-content:flex-end}.tbar.r i{background:var(--ember)}
-.seq{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin:8px 0}
+.seq{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:8px 0}
 .seq i{height:18px;display:grid;place-items:center;font:600 10px/1 "Chakra Petch";font-style:normal;color:var(--mute);border:2px solid color-mix(in srgb,var(--tide) 45%,transparent);border-radius:2px}
 .seq i.f1{border-color:color-mix(in srgb,var(--ember) 45%,transparent)}
 .seq i.p0{background:var(--tide);border-color:var(--tide);color:#071019}.seq i.p1{background:var(--ember);border-color:var(--ember);color:#1f0702}
+.seq i.b{border-style:dashed}.seq i.b.p0,.seq i.b.p1{background:#2a2f3a;color:var(--mute)}.seq i.b.p0{border-color:var(--tide)}.seq i.b.p1{border-color:var(--ember)}
+.banrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 2px}.banrow .bl{font:600 11px/1 "Chakra Petch";letter-spacing:.12em;color:var(--mute);text-transform:uppercase}
+.bans{display:flex;gap:4px}.bs{position:relative;width:34px;height:34px;border:2px dashed var(--line);border-radius:3px;background:#0b0e14;overflow:hidden}
+.bans.t0 .bs.live{border-color:var(--tide)}.bans.t1 .bs.live{border-color:var(--ember)}.bs.live{animation:bcBlink 1s steps(2) infinite}
+.bs img{width:100%;height:100%;image-rendering:pixelated;filter:grayscale(1) brightness(.75)}.bs.has{border-style:solid;border-color:#7a2a2a}
+.bs.has::after{content:"";position:absolute;inset:0;background:linear-gradient(45deg,transparent 45%,#e2483dcc 45% 55%,transparent 55%)}
+.bs.hov img{filter:none;opacity:.7}.bs.hov::after{opacity:.5}.bs.lock{animation:bcBlink .3s steps(2) 3}
+.card.gone.ban{border-color:#7a2a2a}.card.gone.ban::after{content:"";position:absolute;inset:0;background:linear-gradient(45deg,transparent 47%,#e2483d 47% 53%,transparent 53%);pointer-events:none}
+button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .seq i.now{background:var(--gold);border-color:var(--gold);color:#221a00;animation:bcBlink 1s steps(2) infinite}
+.phonetog{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);cursor:pointer}
+.phonetog input{width:18px;height:18px;accent-color:var(--tide)}
+.phoneframe{position:fixed;inset:0;z-index:50;background:#06080c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px}
+.phoneframe iframe{width:390px;height:min(844px,calc(100vh - 70px));border:0;border-radius:28px;box-shadow:0 0 0 10px #1c222d,0 0 0 12px #2c3546;background:var(--bg)}
 .bc-call{text-align:center;font:700 13px "Chakra Petch";letter-spacing:.14em;text-transform:uppercase;padding:6px;margin-bottom:8px;border-radius:3px;background:var(--panel)}
 .bc-call.me{background:var(--tide);color:#071019}.bc-call.opp{background:color-mix(in srgb,var(--ember) 30%,var(--panel))}
 .bc{display:grid;grid-template-columns:var(--bw) minmax(0,1fr) var(--bw);gap:8px;align-items:start}
@@ -119,6 +132,13 @@ button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);borde
 .seq{margin:6px 0}.seq i{height:16px}.bc-call{padding:4px;margin-bottom:6px}
 .detail{grid-template-columns:44px minmax(0,1fr);padding:8px;gap:4px 10px;margin-top:6px;font-size:12px;line-height:1.35}.detail img,.detail svg{width:44px;height:44px}.detail h3{font-size:15px}.detail button{grid-column:1/-1;min-height:42px}
 .bc-foot{margin-top:6px}.bc-foot button{min-height:36px;font-size:13px}
+}
+@media(max-width:599px){
+.pc{height:50px}.pc img{width:48px;height:48px;top:0}.pc .tx{padding:4px 50px 2px 8px}.bc-col.r .pc .tx{padding:4px 8px 2px 50px}.pc .pn{font-size:14px}.pc .rl{font-size:8.5px}
+.seq{gap:2px}.seq i{font-size:9px;border-width:1.5px}.banrow{margin:4px 0 0}.bs{width:28px;height:28px}
+.bc .detail{position:sticky;bottom:0;grid-template-columns:40px minmax(0,1fr) auto;align-items:center}.detail img,.detail svg{width:40px;height:40px}
+.detail h3{font-size:14px}.detail .sw{display:none}.detail .abd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px}
+.detail button{grid-column:auto;min-height:44px;padding:0 14px}.detail .lname{display:none}
 }
 @media(min-width:600px) and (max-width:999px){.pc{height:76px}.pc img{width:72px;height:72px;top:1px}.pc .tx{padding-right:76px}.bc-col.r .pc .tx{padding-left:76px}.pc .pn{font-size:18px}.bc-tm{font-size:18px}.bc-tm .nm{font-size:inherit}}
 /* tactics */
@@ -184,7 +204,7 @@ th{color:var(--mute);font-weight:500}
 <div class="wrap">
 <header class="top">
   <div><h1>OMM <span class="mute" style="font-weight:500">match prototype</span></h1></div>
-  <div class="small mute" id="played"></div>
+  <div class="row"><span class="small mute" id="played"></span><label class="phonetog" id="phoneTog"><input type="checkbox" id="phoneView"> Phone view</label></div>
 </header>
 
 <section class="screen show" id="s-setup">
@@ -207,7 +227,8 @@ th{color:var(--mute);font-weight:500}
     <div class="bc-tm t1" id="dTm1"><span class="ab" id="dAb1"></span><span class="nm" id="oppName2"></span></div>
   </div>
   <div class="tbar" id="tbar"><i id="tbarI"></i></div>
-  <div class="seq" id="seq" aria-label="Pick order"></div>
+  <div class="banrow" id="banRow"><div class="bans t0" id="bans0" aria-label="Your bans"></div><span class="bl">Bans</span><div class="bans t1" id="bans1" aria-label="Their bans"></div></div>
+  <div class="seq" id="seq" aria-label="Ban and pick order"></div>
   <div class="bc-call" id="turnText" aria-live="polite"></div>
   <div class="bc">
     <div class="bc-col" id="picks0"></div>
@@ -407,6 +428,121 @@ const CHAMP_DRAW = {
   p(13,9,OL);p(18,9,OL);p(15,10,'#a8704a');
   r(12,12,8,2,SC);r(20,12,4,1,SC);r(23,11,4,1,SD);r(26,10,3,1,SC);
   r(21,17,3,3,KW);p(22,18,ST);r(9,16,2,4,JK);
+  },
+  sam: ({p,r,e,o,l,m,mp})=>{
+  const O='#f08a2c',OD='#c0601a',OL='#ffb35c',ST='#a9481a',WH='#fff3e0',PK='#ff8fa3',GR='#7ed957',DK='#1a1420';
+  l(22,25,26,23,O);l(22,26,26,24,O);l(26,23,27,18,O);l(27,23,28,18,O);l(27,18,26,14,O);l(28,18,27,14,O);p(26,13,OD);p(27,13,OD);p(26,22,ST);p(27,19,ST);p(28,17,ST);
+  m(11,25,4,3,O);m(10,28,5,2,WH);
+  e(15.5,21,6,5.5,O);e(15.5,20,3,4,WH);p(10,19,ST);p(10,22,ST);p(21,19,ST);p(21,22,ST);p(11,24,ST);p(20,24,ST);
+  r(7,17,3,4,O);r(22,17,3,4,O);r(7,20,3,1,WH);r(22,20,3,1,WH);p(6,17,'#ffffff');p(6,19,'#ffffff');p(25,17,'#ffffff');p(25,19,'#ffffff');
+  for(let k=0;k<5;k++){r(9,2+k,k+1,1,O);r(23-k,2+k,k+1,1,O);}p(10,4,PK);p(10,5,PK);p(11,5,PK);p(21,4,PK);p(21,5,PK);p(20,5,PK);
+  e(15.5,10,7,5,O);e(13,8,3,2,OL);
+  p(13,6,ST);p(13,7,ST);p(15,5,ST);p(16,5,ST);p(15,6,ST);p(16,6,ST);p(18,6,ST);p(18,7,ST);p(9,10,ST);p(22,10,ST);
+  e(15.5,12.5,3,1.6,WH);p(15,11,PK);p(16,11,PK);p(14,13,OD);p(17,13,OD);p(15,13,OD);p(16,13,OD);
+  r(12,9,2,2,GR);r(18,9,2,2,GR);p(13,9,DK);p(13,10,DK);p(18,9,DK);p(18,10,DK);p(12,9,'#eaffd0');p(19,9,'#eaffd0');
+  l(5,11,9,12,WH);l(5,14,9,13,WH);l(26,11,22,12,WH);l(26,14,22,13,WH);
+  r(11,15,10,1,'#d23b3b');r(15,16,2,2,'#ffd23f');p(15,17,'#c47f12');
+  },
+  krit: ({p,r,e,o,l,m,mp})=>{
+  const B='#e8e0c8',BD='#b8ad8c',I='#4a4f5c',IL='#7b8291',RU='#9c5a3a',C='#8b1e2b',CD='#5c1019',T='#5ff5d0',TL='#c8fff2',SW='#a9b0bb',SD='#6b7280',H='#5e3b1a',DK='#1a1420';
+  for(let y=13;y<29;y++){const w=6+Math.floor((y-13)/3);r(16-w,y,2*w,1,C);r(16-w,y,2,1,CD);}
+  for(let x=9;x<23;x+=3)p(x,28,null);for(let x=10;x<23;x+=4)p(x,27,null);
+  r(12,24,2,5,B);r(18,24,2,5,B);p(12,26,BD);p(19,26,BD);r(11,29,4,2,I);r(17,29,4,2,I);
+  r(11,22,10,2,I);p(13,22,RU);p(18,23,RU);
+  r(12,14,8,8,'#2a2030');for(const y of [15,17,19])r(12,y,8,1,B);r(15,14,2,8,BD);
+  e(10,14,3,2,I);p(9,13,IL);p(11,14,RU);e(21.5,14.5,2,1.5,B);
+  l(10,16,9,21,B);l(9,16,8,21,BD);r(8,21,2,2,B);
+  l(21,16,23,19,B);
+  r(23,4,2,15,SW);r(24,4,1,15,SD);p(23,3,SW);p(23,11,SD);p(24,7,'#8a8f9a');r(21,19,5,1,H);r(23,20,1,4,H);p(23,24,IL);r(22,18,2,2,B);
+  e(15.5,8,5,4.5,B);r(13,12,6,2,B);p(14,13,DK);p(16,13,DK);p(18,13,DK);p(13,12,BD);
+  r(12,7,3,3,DK);r(17,7,3,3,DK);p(13,8,T);p(18,8,T);p(13,7,TL);p(18,7,TL);p(15,10,DK);p(16,10,DK);
+  r(10,3,8,3,I);r(10,3,8,1,IL);p(12,5,RU);l(10,3,8,0,BD);l(11,3,9,0,B);p(19,5,BD);p(20,6,BD);
+  p(11,6,T);p(20,6,T);
+  },
+  dirtydom: ({p,r,e,o,l,m,mp})=>{
+  const R='#4b2a6b',RD='#2e1845',RL='#6c3f99',G='#c9a23f',B='#e3dcc4',BD='#a99e80',F='#7dff6a',FL='#d7ffb8',FD='#2fbf4a',BK='#6b4a2b',PG='#efe3c2',DK='#160d22';
+  for(let y=13;y<30;y++){const w=4+Math.floor((y-13)/2.6);r(16-w,y,2*w,1,R);r(16-w,y,2,1,RL);r(16+w-2,y,2,1,RD);}
+  for(let x=10;x<23;x+=3)p(x,29,null);r(15,14,2,15,G);r(10,28,12,1,G);
+  r(8,17,4,3,R);r(7,18,2,2,B);p(6,18,B);e(4,16,2,2,F);p(3,15,FL);p(4,13,FD);p(2,18,FD);
+  r(21,16,8,5,BK);r(22,16,6,3,PG);p(25,16,BK);p(25,17,BK);p(23,17,F);p(27,17,F);p(23,16,FD);p(26,16,FD);p(22,21,FD);p(26,22,F);
+  e(15.5,8,6.5,6,R);e(13.5,6,3,2,RL);r(11,7,9,7,DK);
+  e(15.5,10,3.5,3.5,B);r(14,13,4,1,BD);p(14,14,BD);p(16,14,BD);p(13,10,BD);
+  r(13,9,2,2,F);r(17,9,2,2,F);p(13,9,FL);p(17,9,FL);p(15,11,DK);p(16,11,DK);
+  p(13,1,F);p(13,2,F);p(15,0,FL);p(15,1,F);p(16,1,F);p(18,1,F);p(18,2,F);p(11,3,FD);p(20,3,FD);
+  p(9,8,F);p(22,6,FD);p(6,24,F);p(25,26,FD);
+  },
+  rennet: ({p,r,e,o,l,m,mp})=>{
+  const F='#ddd2bd',FD='#b0a48c',HN='#8a7a66',V='#5a7a3a',VD='#3f5a28',SH='#efe6d6',BR='#5e3b1a',SL='#8a5a2b',STN='#9a9aa8',DK='#2a2030';
+  m(12,24,3,4,F);m(11,28,4,2,'#4a4038');
+  r(11,15,10,9,V);r(18,15,3,9,VD);r(14,15,4,9,SH);r(11,21,10,1,BR);r(18,21,3,3,SL);p(19,22,STN);
+  r(8,16,3,5,F);r(8,20,3,1,FD);
+  l(21,16,24,10,F);l(22,16,25,10,F);o(25,6,3,2,SL);p(28,5,STN);p(28,6,STN);p(29,5,'#c9c9d4');
+  e(15.5,9,5,4.5,F);r(8,9,3,1,F);r(21,9,3,1,F);p(8,10,FD);p(23,10,FD);
+  l(12,6,10,3,HN);l(10,3,9,5,HN);l(11,6,9,3,HN);l(19,6,21,3,HN);l(21,3,22,5,HN);l(20,6,22,3,HN);
+  r(12,9,2,1,'#f2c14e');r(18,9,2,1,'#f2c14e');p(12,9,DK);p(19,9,DK);
+  e(15.5,12,2.5,1.5,SH);p(15,12,DK);p(16,12,DK);r(15,14,2,2,FD);
+  },
+  vell: ({p,r,e,o,l,m,mp})=>{
+  const H='#3f6a4a',HD='#2a4a33',HL='#5a8a62',LT='#8a5a2b',LD='#5e3b1a',SK='#b07a55',FA='#8a6a4a',FL='#e9dcc2',BW='#6b4a2b',STR='#efe3c2',DK='#1a1420';
+  for(let y=13;y<29;y++){const w=5+Math.floor((y-13)/4);r(16-w,y,2*w,1,H);r(16+w-2,y,2,1,HD);}
+  r(13,15,6,8,LT);r(13,20,6,1,LD);m(12,28,3,2,LD);
+  e(15.5,8,5.5,5.5,H);e(14,6,3,2,HL);r(12,8,8,6,'#1f3324');r(13,9,6,4,SK);p(14,10,DK);p(17,10,DK);p(13,12,'#94603f');
+  r(20,9,5,4,FA);r(21,10,3,3,FL);p(24,8,FA);p(25,9,'#e0a83a');p(23,10,DK);l(19,13,22,13,'#e0a83a');p(20,8,FA);p(19,9,FA);
+  l(7,9,5,16,BW);l(5,16,7,23,BW);l(7,9,7,23,STR);r(8,15,2,2,SK);
+  r(21,17,2,2,SK);l(22,17,25,14,LD);
+  },
+  clatterclaw: ({p,r,e,o,l,m,mp})=>{
+  const W='#e8eef6',WD='#c3cfdf',BL='#3f6fb5',C='#d9543a',CD='#9a2f1f',DK='#2a2030';
+  l(10,24,7,29,C);l(12,25,11,29,C);l(19,25,20,29,C);l(21,24,24,29,C);
+  e(15.5,14,10,8,W);e(19,18,6,4,WD);
+  for(let a=0;a<360;a+=40)p(15.5+6*Math.cos(a*Math.PI/180),14+4*Math.sin(a*Math.PI/180),BL);e(11,11,1.5,1.5,BL);e(20,10,1.5,1.5,BL);
+  r(10,5,12,2,W);r(10,6,12,1,WD);r(15,3,2,2,BL);
+  l(5,13,2,8,W);l(5,14,2,9,W);l(6,14,3,9,WD);p(2,7,W);
+  o(26.5,13.5,2,4,W);
+  e(15.5,20,5,3,DK);l(13,20,13,17,CD);l(18,20,18,17,CD);p(13,16,'#ffffff');p(18,16,'#ffffff');p(13,15,DK);p(18,15,DK);
+  e(7,22,4,3,C);p(4,21,DK);p(3,22,DK);e(24,22,4,3,C);p(27,21,DK);p(28,22,DK);p(6,20,'#ff8a6a');p(23,20,'#ff8a6a');
+  },
+  ursel: ({p,r,e,o,l,m,mp})=>{
+  const F='#7a4f2e',FD='#54341c',FL='#9a6a42',MZ='#d9b48a',PL='#c0392b',PD='#7a1f17',AX='#b7bec8',AL='#e6ebf2',HA='#8a5a2b',J='#3b4a6b',DK='#1a1420';
+  m(11,26,4,3,J);m(10,29,5,2,'#4a3324');
+  e(15.5,20,7,7,PL);for(let x=10;x<22;x+=3)r(x,14,1,13,PD);for(let y=16;y<27;y+=3)r(9,y,14,1,PD);r(12,14,1,10,DK);r(19,14,1,10,DK);
+  r(6,16,3,7,F);r(23,16,3,7,F);r(6,22,3,2,FD);r(23,22,3,2,FD);
+  l(25,25,28,7,HA);l(26,25,29,7,HA);r(27,5,4,5,AX);r(30,4,1,7,AL);p(26,6,AX);
+  e(10,4,2,2,F);e(21,4,2,2,F);p(10,4,FD);p(21,4,FD);
+  e(15.5,9,6,5,F);e(13,7,3,2,FL);e(15.5,11.5,2.5,2,MZ);r(15,10,2,1,DK);p(15,13,FD);p(16,13,FD);p(13,8,DK);p(18,8,DK);
+  },
+  chime: ({p,r,e,o,l,m,mp})=>{
+  const BZ='#c98a3a',BD='#8f5a1f',BL='#eab36a',PA='#5fb3a0',W='#8a5a2b',DK='#2a2030';
+  o(15.5,3,2,2,BD);
+  for(let y=6;y<26;y++){const w=3+Math.floor((y-6)*0.32)+(y>22?2:0);r(16-w,y,2*w,1,BZ);r(16-w,y,1,1,BL);r(16+w-2,y,2,1,BD);}
+  r(8,24,16,2,BD);r(9,26,14,1,BD);
+  p(12,9,PA);p(19,12,PA);p(11,20,PA);p(20,22,PA);
+  l(13,15,14,14,DK);l(15,15,14,14,DK);l(17,15,18,14,DK);l(19,15,18,14,DK);p(15,18,DK);p(16,18,DK);p(12,17,'#e58f84');p(19,17,'#e58f84');
+  r(15,27,2,2,BD);e(15.5,29.5,1.5,1,BZ);
+  l(7,18,5,15,BZ);l(24,18,26,16,BZ);l(26,16,26,9,W);r(25,7,3,3,'#c9a26b');
+  l(3,8,3,14,'#cfd6df');l(5,9,5,15,'#cfd6df');l(3,7,5,7,BD);
+  },
+  fizzle: ({p,r,e,o,l,m,mp})=>{
+  const C='#efeff5',CD='#c3c3d1',HR='#8be34a',HD='#5aa82a',SK='#e7b48f',GO='#ffb347',LN='#7fd4e6',GL='#cfeef7',LQ='#e04fd0',LQL='#ff9ef2',DK='#1a1420';
+  m(12,25,3,3,'#3b4a6b');m(11,28,4,2,DK);
+  r(10,14,12,12,C);r(18,14,4,12,CD);r(14,14,4,4,'#4a5a8a');l(15,14,15,25,CD);p(12,20,LQ);p(19,23,GO);
+  r(7,15,3,6,C);r(22,15,3,5,C);r(7,20,3,2,SK);
+  r(12,6,8,7,SK);p(13,10,DK);p(18,10,DK);p(15,12,'#c48a6a');p(16,12,'#c48a6a');
+  e(15.5,4,6,3,HR);p(9,3,HR);p(22,4,HR);p(11,1,HR);p(17,1,HR);p(20,2,HR);p(13,2,HD);p(18,3,HD);
+  r(11,7,10,2,'#6b4a2b');r(12,7,3,2,GO);r(17,7,3,2,GO);p(13,7,LN);p(18,7,LN);
+  e(25,22,3,3,GL);r(24,16,2,4,GL);r(23,15,4,1,'#8a5a2b');e(25,23,2.5,2,LQ);p(24,22,LQL);p(26,18,LQL);p(27,13,LQL);p(24,11,LQ);
+  r(22,19,2,2,SK);
+  },
+  gloam: ({p,r,e,o,l,m,mp})=>{
+  const N='#2f4a6b',ND='#1f3350',NL='#46699a',BE='#ecebe6',BD='#c9c7bd',SK='#e0a982',G='#c9a23f',LF='#3b3a46',LY='#ffd25a',LW='#fff6c4',DK='#1a1420';
+  m(11,26,4,3,ND);m(10,29,5,2,DK);
+  r(10,14,12,12,N);r(19,14,3,12,ND);r(10,14,2,12,NL);p(15,16,G);p(15,19,G);p(15,22,G);
+  r(12,7,8,6,SK);p(13,9,DK);p(18,9,DK);r(12,8,8,1,BE);p(12,8,BE);
+  e(15.5,13,4.5,4,BE);e(16.5,14,3,3,BD);p(14,11,'#b07a60');p(15,11,'#b07a60');p(16,11,'#b07a60');p(17,11,'#b07a60');
+  r(11,4,10,3,ND);r(10,6,12,1,ND);r(15,4,2,2,G);
+  r(7,15,3,6,N);r(22,15,3,4,N);
+  r(21,17,8,9,LF);r(22,18,6,7,LY);r(23,19,2,3,LW);r(22,16,6,1,LF);p(25,15,LF);r(21,21,8,1,LF);
+  p(19,20,LY);p(30,20,LY);p(25,27,LY);
   },
 };
 const TEAM = [{ c: '#3a9cff', d: '#1f5fa8', l: '#a8d4ff' }, { c: '#ff5b3d', d: '#a8321f', l: '#ffc2b0' }];
@@ -1273,7 +1409,292 @@ const galefinch = {
   },
 };
 
-const BY = { harpa, tollgate, ferra, mothwick, burrowgast, inkwell, orrery, cogsley, pell, galefinch };
+// ======================= shared bits for the second ten =======================
+const stars = (g, p, age, col = '#ffcf5a') => { for (let i = 0; i < 3; i++) { const an = age * 6 + i * 2.1; dot(g, p.x + Math.cos(an) * 14, p.y - 62 + Math.sin(an) * 4, i % 2 ? '#ffffff' : col, 2); } };
+const liveUnit = (ctx, uid) => ctx && uid != null ? ctx.byUid.get(uid) : null;
+// Enemies of the caster near a point, with their drawn positions.
+function foesNear(ctx, me, x, y, r) { const out = []; if (!ctx || !me) return out; for (const [uid, p] of ctx.pos) { const u = ctx.byUid.get(uid); if (u && u.team !== me.team && Math.hypot(p.x - x, p.y - y) <= r + 20) out.push([u, p]); } return out; }
+function hidden(a) { for (let y = 0; y < 32; y++) a.r(0, y, 32, 1, null); }
+
+// ======================= Sam (orange cat) =======================
+const SAM_O = '#f08a2c', SAM_W = '#fff3e0';
+function rake(g, x, y, k, dir, n = 3, len = 7) { g.globalAlpha = Math.max(0, 1 - k); const grow = Math.min(1, k * 4); for (let j = 0; j < n; j++) for (let i = 0; i <= len * grow; i++) dot(g, x + dir * (i - len / 2) * U + (j - 1) * 3 * U, y + (i - len / 2) * U, i > len * grow - 2 ? '#ffffff' : '#ffd6a8'); g.globalAlpha = 1; }
+const sam = {
+  life: { atk: 0.4, cast: 1.0 },
+  hit: { atk: () => 0.12, cast: 0.3 },
+  variants: { swipe: a => { a.r(22, 17, 4, 4, null); a.r(23, 11, 3, 5, SAM_O); a.r(23, 11, 3, 1, SAM_W); a.p(26, 11, '#ffffff'); a.p(26, 13, '#ffffff'); a.p(26, 15, '#ffffff'); }, crouch: a => {} },
+  pose(atk, cast) {
+    const o = { back: 0, down: 0, v: null };
+    if (atk != null) { if (atk < 0.08) { o.v = 'swipe'; o.back = 1; } else if (atk < 0.2) { o.v = 'swipe'; o.back = -3; } }
+    if (cast != null) { if (cast < 0.12) { o.down = 2; o.back = ((cast * 50) | 0) % 2 ? 1 : -1; } else if (cast < 0.3) { o.down = -2; o.v = 'swipe'; } }
+    return o;
+  },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') { const h = meleeImpact(f, tgt, src); if (age >= 0.1 && age < 0.35) rake(g, h.x, h.y, (age - 0.1) / 0.25, h.dir); if (age >= 0.12 && age < 0.4) burst(g, h.x, h.y, (age - 0.12) / 0.28, 5, 6, [SAM_O, SAM_W]); return; }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, t = tgtPt(f, tgt, -14), dir = s.fl ? -1 : 1;
+    castLabel(g, f, age, s);
+    if (age < 0.12 && ((age * 30) | 0) % 2) glint(g, s.x, s.y - 6, '#ffd23f');
+    // Pounce arc: speed lines along a hop from where Sam started.
+    if (age >= 0.1 && age < 0.55) { const k = (age - 0.1) / 0.45; for (let i = 0; i < 14; i++) { const q = i / 13; if (q > 0.3 + k * 1.2) continue; g.globalAlpha = Math.max(0, 1 - k - (1 - q) * 0.5); dot(g, lerp(f.sx, t.x, q), lerp(f.sy - 14, t.y, q) - Math.sin(q * Math.PI) * 50, i % 2 ? SAM_O : '#ffd6a8'); } g.globalAlpha = 1; }
+    if (age >= 0.25 && age < 0.6) { const k = (age - 0.25) / 0.35; rake(g, t.x - 6, t.y, k, 1, 3, 10); rake(g, t.x + 6, t.y + 4, Math.max(0, k - 0.15), -1, 3, 10); }
+    if (age >= 0.3 && age < 0.8) burst(g, t.x, t.y, (age - 0.3) / 0.5, 10, 12, [SAM_O, SAM_W, '#ffd23f'], 4, 2);
+  },
+};
+
+// ======================= Krit (undead warrior) =======================
+const TEAL = '#5ff5d0', TEAL_L = '#c8fff2', BONE = '#e8e0c8', BONE_D = '#b8ad8c';
+const kritArt = lazy(() => ({ hand: SPR.custom(8, ({ r, p }) => { r(2, 3, 4, 5, BONE); for (const x of [1, 3, 5, 6]) { r(x, 0, 1, 3, BONE); } p(0, 2, BONE); p(3, 6, BONE_D); p(4, 4, BONE_D); }) }));
+const noBlade = a => { a.r(23, 3, 2, 16, null); a.p(24, 4, null); };
+const krit = {
+  life: { atk: 0.5, cast: 1.4 },
+  hit: { atk: () => 0.16, cast: null },
+  variants: {
+    swing: a => { noBlade(a); a.l(24, 19, 31, 17, '#a9b0bb'); a.l(24, 20, 31, 18, '#6b7280'); },
+    plunge: a => { noBlade(a); a.r(23, 20, 2, 11, '#a9b0bb'); a.r(24, 20, 1, 11, '#6b7280'); a.r(21, 19, 5, 1, '#5e3b1a'); a.r(23, 17, 1, 2, '#5e3b1a'); },
+  },
+  pose(atk, cast) {
+    const o = { back: 0, down: 0, v: null };
+    if (atk != null) { if (atk < 0.1) o.back = 1; else if (atk < 0.26) { o.v = 'swing'; o.back = atk < 0.2 ? -3 : -1; } }
+    if (cast != null) { if (cast < 0.15) o.down = -2; else if (cast < 1.0) o.v = 'plunge'; }
+    return o;
+  },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      const h = meleeImpact(f, tgt, src);
+      if (age >= 0.1 && age < 0.3) arcSlash(g, h.s.x + h.dir * 8, h.s.y - 14, 30, -70, 40, (age - 0.1) / 0.2, [TEAL_L, TEAL], h.dir);
+      if (age >= 0.16 && age < 0.45) burst(g, h.x, h.y, (age - 0.16) / 0.29, 6, 7, [TEAL, BONE]);
+      return;
+    }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s);
+    if (age >= 0.15 && age < 0.5) { const k = (age - 0.15) / 0.35; g.globalAlpha = 1 - k; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; line(g, f.x, f.y + 10, f.x + Math.cos(an) * f.r * ease(k), f.y + 10 + Math.sin(an) * f.r * 0.4 * ease(k), i % 2 ? TEAL : '#2a5a52'); } g.globalAlpha = 1; }
+    // Skeletal hands claw up out of the ground around the impact, hold, then sink.
+    if (age >= 0.18 && age < 1.3) {
+      const rise = Math.min(1, (age - 0.18) / 0.15), sink = age > 1.05 ? (age - 1.05) / 0.25 : 0, A = kritArt();
+      for (let i = 0; i < 6; i++) { const an = i / 6 * Math.PI * 2 + 0.3, hx = f.x + Math.cos(an) * f.r * 0.6, hy = f.y + 14 + Math.sin(an) * f.r * 0.25, up = (rise - sink) * 12;
+        g.save(); g.beginPath(); g.rect(hx - 10, hy - 30, 20, 30); g.clip(); img(g, A.hand, hx, hy - up, 0); g.restore(); dot(g, hx - 4, hy, '#3b2f22'); dot(g, hx + 4, hy, '#3b2f22'); }
+      g.globalAlpha = 0.6 * (1 - sink); for (let i = 0; i < 6; i++) { const ph = (age * 1.5 + i / 6) % 1; dot(g, f.x + Math.cos(i * 1.7) * f.r * 0.6, f.y + 10 - ph * 30, TEAL); } g.globalAlpha = 1;
+    }
+    for (const [u, p] of foesNear(ctx, me, f.x, f.y, f.r)) if (u.stunT > 0 && age > 0.2) stars(g, p, age, TEAL);
+  },
+};
+
+// ======================= DirtyDom (undead arcane mage) =======================
+const HEX = '#7dff6a', HEX_L = '#d7ffb8', HEX_D = '#2fbf4a';
+const domArt = lazy(() => ({ skull: SPR.custom(8, ({ e, r, p }) => { e(3.5, 3, 2.5, 2.5, '#e3dcc4'); r(2, 5, 4, 2, '#e3dcc4'); p(2, 3, HEX); p(5, 3, HEX); p(3, 6, '#160d22'); p(4, 6, '#160d22'); }) }));
+const dirtydom = {
+  life: { atk: 0.55, cast: 1.0 },
+  hit: { atk: f => travel(f, 800, 0.1, 0.26), cast: 0.22 },
+  pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.1) o.back = -1; if (cast != null && cast < 0.2) o.down = -1; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 4, my: 16, speed: 800,
+        muzzle: (g, m, k) => glint(g, m.x, m.y, HEX),
+        fly: (g, x, y, an, k, a) => { for (let i = 1; i < 5; i++) { g.globalAlpha = 1 - i / 5; dot(g, x - Math.cos(an) * i * 7 + Math.sin(a * 40 + i) * 3, y - Math.sin(an) * i * 7, i % 2 ? HEX : HEX_D); } g.globalAlpha = 1; img(g, domArt().skull, x, y, 0); },
+        impact: (g, x, y, k) => burst(g, x, y, k, 9, 9, [HEX, HEX_L, HEX_D], 4) });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, m = at(s, 4, 16), t = tgt || { x: f.x, y: f.y };
+    castLabel(g, f, age, s);
+    // Runes circle him, then a lance of hexfire, then a hex sigil burns on the target.
+    if (age < 0.35) { g.globalAlpha = Math.min(1, (0.35 - age) * 5); for (let i = 0; i < 8; i++) { const an = age * 8 + i * Math.PI / 4; dot(g, s.x + Math.cos(an) * 30, s.y + 6 + Math.sin(an) * 11, i % 2 ? HEX : HEX_L, 2); } g.globalAlpha = 1; }
+    if (age >= 0.15 && age < 0.45) { const k = (age - 0.15) / 0.3, ty = t.y - 18; g.globalAlpha = 1 - k * 0.6; line(g, m.x, m.y + U, t.x, ty + U, HEX_D); line(g, m.x, m.y - U, t.x, ty - U, HEX_D); line(g, m.x, m.y, t.x, ty, ((age * 40) | 0) % 2 ? HEX_L : '#ffffff'); g.globalAlpha = 1; }
+    if (age >= 0.22 && age < 1.0) { const k = (age - 0.22) / 0.78, rr = 18 + k * 6; g.globalAlpha = 1 - k; for (let i = 0; i < 5; i++) { const a1 = age * 3 + i * Math.PI * 2 / 5, a2 = a1 + Math.PI * 4 / 5; line(g, t.x + Math.cos(a1) * rr, t.y + 12 + Math.sin(a1) * rr * 0.45, t.x + Math.cos(a2) * rr, t.y + 12 + Math.sin(a2) * rr * 0.45, HEX); } ringPx(g, t.x, t.y + 12, rr, rr * 0.45, HEX_D, 8); g.globalAlpha = 1; }
+    if (age >= 0.22 && age < 0.6) burst(g, t.x, t.y - 18, (age - 0.22) / 0.38, 10, 10, [HEX, HEX_L], 6, 2);
+  },
+};
+
+// ======================= Rennet (goat slinger) =======================
+const STONE = ['#9a9aa8', '#c9c9d4', '#6f6f7c'];
+const renArt = lazy(() => ({ pebble: SPR.custom(6, ({ e, p }) => { e(2.5, 2.5, 1.5, 1.5, '#9a9aa8'); p(2, 2, '#c9c9d4'); }), rock: SPR.custom(10, ({ e, p }) => { e(4.5, 4.5, 3.5, 3, '#8a8a98'); e(3.5, 3.5, 1.5, 1, '#c9c9d4'); p(6, 6, '#5c5c68'); }) }));
+const rennet = {
+  life: { atk: 0.6, cast: 1.0 },
+  hit: { atk: f => travel(f, 750, 0.12, 0.3), cast: null },
+  variants: { empty: a => { a.p(28, 5, null); a.p(28, 6, null); a.p(29, 5, null); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null && atk < 0.3) o.v = 'empty'; if (atk != null && atk < 0.1) o.back = -1; if (cast != null && cast < 0.25) { o.v = 'empty'; o.down = ((cast * 30) | 0) % 2; } return o; },
+  draw(g, f, age, src, tgt) {
+    const s = srcOf(f, src);
+    const whirl = (k) => { for (let i = 0; i < 6; i++) { const an = k * 30 + i; g.globalAlpha = 1 - i / 6; dot(g, at(s, 25, 6).x + Math.cos(an) * 10, at(s, 25, 6).y + Math.sin(an) * 5, i ? '#8a5a2b' : '#c9c9d4'); } g.globalAlpha = 1; };
+    if (f.k === 'atk') {
+      if (age < 0.1) whirl(age);
+      shoot(g, f, age, src, tgt, { mx: 28, my: 5, speed: 750, arc: 14,
+        fly: (g, x, y) => img(g, renArt().pebble, x, y, 0),
+        impact: (g, x, y, k) => { burst(g, x, y, k, 6, 7, STONE, 3); burst(g, x, y + 16, k, 4, 6, ['#d8c9a3', '#a08c66'], 2); } });
+      return;
+    }
+    castLabel(g, f, age, s);
+    if (age < 0.25) whirl(age);
+    // Rocks rain onto the target area, staggered, each with a dust puff.
+    for (let i = 0; i < 6; i++) {
+      const t0 = 0.2 + i * 0.06, a = age - t0; if (a < 0) continue;
+      const rx = f.x + Math.cos(i * 2.4) * f.r * 0.55, ry = f.y + Math.sin(i * 2.4) * f.r * 0.3;
+      if (a < 0.16) { g.save(); g.translate(rx - 30 * (1 - a / 0.16), ry - 140 * (1 - a / 0.16)); g.scale(1.6, 1.6); img(g, renArt().rock, 0, 0, a * 8); g.restore(); }
+      else if (a < 0.5) burst(g, rx, ry + 8, (a - 0.16) / 0.34, 7, 8, ['#d8c9a3', '#a08c66', '#8a8a98'], 3, 2);
+    }
+  },
+};
+
+// ======================= Vell (falconer) =======================
+const vellArt = lazy(() => ({
+  arrow: SPR.custom(14, ({ r, p }) => { r(2, 7, 9, 1, '#8a5a2b'); r(11, 6, 2, 3, '#c9ced6'); p(13, 7, '#ffffff'); p(1, 6, '#5a8a62'); p(2, 6, '#5a8a62'); p(1, 8, '#5a8a62'); p(2, 8, '#5a8a62'); }),
+  hawk: [0, 1].map(k => SPR.custom(12, ({ r, p, l }) => { r(4, 5, 4, 3, '#8a6a4a'); r(5, 6, 2, 2, '#e9dcc2'); p(8, 5, '#8a6a4a'); p(9, 6, '#e0a83a'); p(8, 4, '#1a1420'); if (k) { l(4, 5, 0, 1, '#8a6a4a'); l(5, 5, 2, 0, '#6a4a32'); l(7, 5, 9, 1, '#6a4a32'); } else { l(4, 6, 0, 9, '#8a6a4a'); l(6, 7, 3, 10, '#6a4a32'); } p(3, 6, '#6a4a32'); p(2, 7, '#6a4a32'); })),
+}));
+const vell = {
+  life: { atk: 0.45, cast: 1.1 },
+  hit: { atk: f => travel(f, 1300, 0.08, 0.2), cast: 0.4 },
+  variants: { nohawk: a => { a.r(19, 8, 7, 6, null); a.l(19, 13, 22, 13, null); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null && atk < 0.1) o.back = 1; if (cast != null && cast < 1.0) o.v = 'nohawk'; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 6, my: 16, speed: 1300,
+        fly: (g, x, y, an) => img(g, vellArt().arrow, x, y, an, 13),
+        impact: (g, x, y, k, dir) => sparks(g, x, y, k, 4, -dir, ['#ffffff', '#5a8a62']) });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, t = tgt || { x: f.x, y: f.y }, A = vellArt(), sh = at(s, 22, 9);
+    castLabel(g, f, age, s);
+    const flap = ((age * 16) | 0) % 2;
+    if (age < 0.4) { // climb, then dive at the target
+      const k = age / 0.4, up = { x: lerp(sh.x, t.x, 0.5), y: Math.min(sh.y, t.y) - 120 };
+      const x = k < 0.5 ? lerp(sh.x, up.x, k * 2) : lerp(up.x, t.x, (k - 0.5) * 2), y = k < 0.5 ? lerp(sh.y, up.y, ease(k * 2)) : lerp(up.y, t.y - 16, (k - 0.5) * 2 * (k - 0.5) * 2);
+      img(g, A.hawk[k < 0.5 ? flap : 0], x, y, k < 0.5 ? 0 : Math.atan2(t.y - up.y, t.x - up.x) * 0.5);
+      if (k > 0.5) for (let i = 1; i < 4; i++) dot(g, x - (t.x - up.x) * 0.03 * i, y - 12 * i, '#ffffff');
+    } else if (age < 0.95) {
+      const k = (age - 0.4) / 0.55; burst(g, t.x, t.y - 16, k, 8, 10, ['#8a6a4a', '#e9dcc2', '#ffffff'], -6);
+      img(g, A.hawk[flap], lerp(t.x, sh.x, ease(k)), lerp(t.y - 16, sh.y, ease(k)) - Math.sin(k * Math.PI) * 50, 0);
+    }
+  },
+};
+
+// ======================= Clatterclaw (teapot hermit crab) =======================
+const TEA = ['#c47f3a', '#e0a860', '#8a5a2b'];
+const clatterclaw = {
+  life: { atk: 0.45, cast: 1.4 },
+  hit: { atk: () => 0.14, cast: 0.3 },
+  variants: { hidden },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null) { if (atk < 0.08) o.back = 1; else if (atk < 0.22) o.back = -3; } if (cast != null && cast < 0.3) o.v = 'hidden'; else if (cast != null && cast < 0.4) o.down = 2; return o; },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      const h = meleeImpact(f, tgt, src);
+      if (age >= 0.1 && age < 0.3) { const k = (age - 0.1) / 0.2, o = (1 - Math.min(1, k * 2)) * 10; g.globalAlpha = 1 - k; arcSlash(g, h.x, h.y - o, 8, 200, 340, 0, ['#ffffff', '#d9543a'], 1); arcSlash(g, h.x, h.y + o, 8, 20, 160, 0, ['#ffffff', '#d9543a'], 1); g.globalAlpha = 1; }
+      if (age >= 0.14 && age < 0.4) sparks(g, h.x, h.y, (age - 0.14) / 0.26, 4, -h.dir);
+      return;
+    }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s, 0.3);
+    if (age < 0.3) { const k = age / 0.3, x = lerp(f.sx, s.x, k), y = lerp(f.sy, s.y, k) - Math.sin(k * Math.PI) * 70; const cv = SPR.champ('clatterclaw').f[s.fl][0]; g.save(); g.translate(x, y - 10); g.rotate((s.fl ? -1 : 1) * k * Math.PI * 2); g.drawImage(cv, -32, -32, 64, 64); g.restore(); }
+    if (age >= 0.3 && age < 0.85) {
+      const k = (age - 0.3) / 0.55;
+      g.globalAlpha = 1 - k; ringPx(g, s.x, s.y + 16, 16 + f.r * ease(k), (16 + f.r * ease(k)) * 0.36, k < 0.5 ? '#e8eef6' : '#3f6fb5', 3); g.globalAlpha = 1;
+      burst(g, s.x, s.y, k, 14, 16, TEA, 10, 2);
+      for (let i = 0; i < 3; i++) { g.globalAlpha = 1 - k; dot(g, s.x - 10 + i * 10 + Math.sin(k * 8 + i) * 4, s.y - 40 - k * 40, '#e8eef2', 2); } g.globalAlpha = 1;
+    }
+    for (const [u, p] of foesNear(ctx, me, s.x, s.y, f.r)) if (u.stunT > 0 && age > 0.3) stars(g, p, age);
+  },
+};
+
+// ======================= Ursel (lumberjack bear) =======================
+const CHIPS = ['#c49a6c', '#8a5a2b', '#e9d4b0'];
+const urselArt = lazy(() => ({ log: SPR.custom(20, ({ r, e, p }) => { r(8, 1, 4, 18, '#8a5a2b'); r(8, 1, 1, 18, '#a87444'); r(11, 1, 1, 18, '#5e3b1a'); e(9.5, 1, 2, 1, '#e9d4b0'); p(9, 6, '#5e3b1a'); p(10, 12, '#5e3b1a'); }) }));
+const ursel = {
+  life: { atk: 0.5, cast: 1.2 },
+  hit: { atk: () => 0.16, cast: 0.3 },
+  variants: { chop: a => { a.l(25, 25, 28, 7, null); a.l(26, 25, 29, 7, null); a.r(26, 4, 6, 7, null); a.l(24, 17, 30, 23, '#8a5a2b'); a.l(24, 18, 30, 24, '#8a5a2b'); a.r(28, 22, 4, 6, '#b7bec8'); a.r(28, 27, 4, 1, '#e6ebf2'); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null) { if (atk < 0.1) { o.back = 1; o.down = -1; } else if (atk < 0.26) { o.v = 'chop'; o.back = -3; } } if (cast != null && cast < 0.25) o.v = 'chop'; return o; },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      const h = meleeImpact(f, tgt, src);
+      if (age >= 0.1 && age < 0.3) arcSlash(g, h.s.x + h.dir * 6, h.s.y - 20, 28, -90, 20, (age - 0.1) / 0.2, ['#ffffff', '#b7bec8'], h.dir);
+      if (age >= 0.16 && age < 0.48) burst(g, h.x, h.y, (age - 0.16) / 0.32, 7, 8, CHIPS, 6);
+      return;
+    }
+    const s = src || { x: f.x, y: f.y, fl: 0 }, t = tgt || { x: f.x, y: f.y }, dir = s.fl ? -1 : 1, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s);
+    // Pawprints along the charge, then a felled log topples onto the target.
+    if (age < 0.8) for (let i = 0; i < 7; i++) { const q = i / 7; g.globalAlpha = Math.max(0, 0.9 - age) ; const x = lerp(f.sx, s.x, q), y = lerp(f.sy, s.y, q) + 18 + (i % 2 ? 4 : -4); dot(g, x, y, '#4a3324', 2); dot(g, x - 3, y - 4, '#4a3324'); dot(g, x + 3, y - 4, '#4a3324'); }
+    g.globalAlpha = 1;
+    if (age >= 0.05 && age < 0.9) { const k = Math.min(1, (age - 0.05) / 0.25), an = dir * (Math.PI / 2) * ease(k), fade = age > 0.6 ? 1 - (age - 0.6) / 0.3 : 1; g.globalAlpha = fade; g.save(); g.translate(t.x - dir * 20, t.y + 14); g.rotate(an); g.drawImage(urselArt().log, -20, -40, 40, 40); g.restore(); g.globalAlpha = 1; }
+    if (age >= 0.3 && age < 0.7) burst(g, t.x, t.y + 6, (age - 0.3) / 0.4, 12, 14, CHIPS, 8, 2);
+    const tu = liveUnit(ctx, f.tgt); if (tgt && tu && tu.stunT > 0 && age > 0.3) stars(g, tgt, age);
+  },
+};
+
+// ======================= Chime (temple bell) =======================
+const GOLD = ['#ffd25a', '#eab36a', '#fff2a8'];
+const chime = {
+  life: { atk: 0.55, cast: 1.3 },
+  hit: { atk: f => travel(f, 800, 0.1, 0.25), cast: null },
+  pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.12) o.back = ((atk * 50) | 0) % 2 ? 1 : -1; if (cast != null && cast < 0.3) o.back = ((cast * 40) | 0) % 2 ? 1 : -1; return o; },
+  draw(g, f, age, src, tgt, ctx) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 16, my: 12, speed: 800,
+        fly: (g, x, y, an) => { for (let i = 0; i < 3; i++) { const r = 6 + i * 4; for (let a = -50; a <= 50; a += 12) { const aa = an + a * Math.PI / 180; dot(g, x - Math.cos(an) * i * 6 + Math.cos(aa) * r * 0.5, y - Math.sin(an) * i * 6 + Math.sin(aa) * r, GOLD[i]); } } },
+        impact: (g, x, y, k) => { g.globalAlpha = 1 - k; ringPx(g, x, y, 6 + k * 14, 6 + k * 14, '#ffd25a', 20); g.globalAlpha = 1; } });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, me = liveUnit(ctx, f.src);
+    castLabel(g, f, age, s);
+    // The toll: rings roll out from Chime, and a ghostly bell rings over the target area.
+    if (age < 0.6) { const k = age / 0.6; for (let i = 0; i < 3; i++) { const kk = k - i * 0.15; if (kk <= 0) continue; g.globalAlpha = Math.max(0, 1 - kk); ringPx(g, s.x, s.y - 10, 10 + kk * 60, (10 + kk * 60) * 0.6, GOLD[i], 8); } g.globalAlpha = 1; }
+    if (age >= 0.1 && age < 1.0) { const k = (age - 0.1) / 0.9; g.globalAlpha = Math.min(1, (1 - k) * 2); const bx = f.x, by = f.y - 60 + Math.min(1, k * 4) * 20; for (let y = 0; y < 14; y++) { const w = 3 + y * 0.6; dot(g, bx - w * U, by + y * U, '#ffd25a'); dot(g, bx + w * U, by + y * U, '#ffd25a'); } line(g, bx - 12 * U, by + 14 * U, bx + 12 * U, by + 14 * U, '#ffd25a'); for (let i = 0; i < 3; i++) { const kk = (k * 3 - i * 0.4) % 1; ringPx(g, f.x, f.y + 12, f.r * kk, f.r * 0.4 * kk, GOLD[i], 6); } g.globalAlpha = 1; }
+    // Rooted enemies are held by golden rings at their feet.
+    for (const [u, p] of foesNear(ctx, me, f.x, f.y, f.r)) if (u.rootT > 0 && age > 0.1) { ringPx(g, p.x, p.y + 14, 16, 5, '#ffd25a', 10); ringPx(g, p.x, p.y + 6, 13, 4, '#eab36a', 12); }
+  },
+};
+
+// ======================= Fizzle (young alchemist) =======================
+const POT = '#e04fd0', POT_L = '#ff9ef2', GLASS = '#cfeef7';
+const fizArt = lazy(() => ({ flask: SPR.custom(8, ({ r, e, p }) => { r(3, 0, 2, 3, GLASS); r(2, 0, 4, 1, '#8a5a2b'); e(3.5, 5, 2.5, 2, GLASS); e(3.5, 5.5, 2, 1.5, POT); p(3, 5, POT_L); }) }));
+const fizzle = {
+  life: { atk: 0.6, cast: 0.9 },
+  hit: { atk: f => travel(f, 700, 0.12, 0.3), cast: null },
+  variants: { empty: a => { a.e(25, 22, 3, 3, null); a.r(24, 16, 2, 4, null); a.r(23, 15, 4, 1, null); a.e(25, 23, 2.5, 2, null); } },
+  pose(atk, cast) { const o = { back: 0, down: 0, v: null }; if (atk != null && atk < 0.12) o.back = -1; if ((atk != null && atk < 0.35) || (cast != null && cast < 0.5)) o.v = 'empty'; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 25, my: 20, speed: 700, arc: 16,
+        fly: (g, x, y, an, k, a) => img(g, fizArt().flask, x, y, a * 18),
+        impact: (g, x, y, k) => { burst(g, x, y, k, 8, 9, [POT, POT_L, GLASS], 4); for (let i = 0; i < 3; i++) { g.globalAlpha = 1 - k; ringPx(g, x - 8 + i * 8, y - 6 - k * 20 - i * 4, 2, 2, POT_L, 60); } g.globalAlpha = 1; } });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, m = at(s, 25, 20);
+    castLabel(g, f, age, s);
+    if (age < 0.3) { const k = age / 0.3; g.save(); g.translate(lerp(m.x, f.x, k), lerp(m.y, f.y, k) - Math.sin(k * Math.PI) * 80); g.scale(1.6, 1.6); img(g, fizArt().flask, 0, 0, age * 20); g.restore(); }
+    else if (age < 0.9) { const k = (age - 0.3) / 0.6; burst(g, f.x, f.y, k, 16, f.r / U * 0.7, [POT, POT_L, GLASS, '#8be34a'], 6, 2); }
+  },
+  // The fizzing puddle: magenta with rising pink and green bubbles.
+  field(g, eff, now) {
+    const r = eff.r;
+    g.fillStyle = POT + '88'; g.beginPath(); g.ellipse(eff.x, eff.y, r, r * 0.6, 0, 0, 7); g.fill();
+    ringPx(g, eff.x, eff.y, r, r * 0.6, POT_L, 5);
+    for (let i = 0; i < 8; i++) { const ph = (now * 1.2 + i * 0.13) % 1, an = i * 2.4, d = r * (0.2 + (i % 4) * 0.18); g.globalAlpha = 1 - ph; ringPx(g, eff.x + Math.cos(an) * d, eff.y + Math.sin(an) * d * 0.6 - ph * 24, 2 + ph * 2, 2 + ph * 2, i % 3 ? POT_L : '#8be34a', 45); g.globalAlpha = 1; }
+  },
+};
+
+// ======================= Gloam (lighthouse keeper) =======================
+const LIGHT = '#ffd25a', LIGHT_W = '#fff6c4';
+const gloam = {
+  life: { atk: 0.45, cast: 1.4 },
+  hit: { atk: f => travel(f, 1400, 0.06, 0.16), cast: null },
+  pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.1) o.back = 1; if (cast != null && cast < 0.25) o.down = -1; return o; },
+  draw(g, f, age, src, tgt) {
+    if (f.k === 'atk') {
+      shoot(g, f, age, src, tgt, { mx: 25, my: 21, speed: 1400,
+        muzzle: (g, m, k) => glint(g, m.x, m.y, LIGHT),
+        fly: (g, x, y, an) => { for (let i = 0; i < 6; i++) dot(g, x - Math.cos(an) * i * 4, y - Math.sin(an) * i * 4, i < 2 ? LIGHT_W : LIGHT); },
+        impact: (g, x, y, k) => burst(g, x, y, k, 8, 8, [LIGHT, LIGHT_W]) });
+      return;
+    }
+    const s = src || { x: f.sx, y: f.sy, fl: 0 }, m = at(s, 25, 21), t = tgt || { x: f.x, y: f.y };
+    castLabel(g, f, age, s);
+    if (age < 0.15) glint(g, m.x, m.y, LIGHT_W);
+    // A lighthouse beam sweeps onto the ally, then a ring of light circles them as the shield lands.
+    if (age >= 0.05 && age < 0.55) { const k = (age - 0.05) / 0.5, an = Math.atan2(t.y - 20 - m.y, t.x - m.x), d = Math.hypot(t.x - m.x, t.y - 20 - m.y), w = 26; g.globalAlpha = 0.45 * (1 - k); g.fillStyle = LIGHT; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.x + Math.cos(an) * d - Math.sin(an) * w, m.y + Math.sin(an) * d + Math.cos(an) * w); g.lineTo(m.x + Math.cos(an) * d + Math.sin(an) * w, m.y + Math.sin(an) * d - Math.cos(an) * w); g.closePath(); g.fill(); g.globalAlpha = 1; }
+    if (age >= 0.25 && age < 1.4) { const k = (age - 0.25) / 1.15; g.globalAlpha = 1 - k * 0.8; ringPx(g, t.x, t.y + 4, 26, 30, LIGHT, 12); for (let i = 0; i < 4; i++) { const a = age * 5 + i * Math.PI / 2; dot(g, t.x + Math.cos(a) * 26, t.y + 4 + Math.sin(a) * 30, LIGHT_W, 2); } g.globalAlpha = 1; }
+  },
+};
+
+const BY = { harpa, tollgate, ferra, mothwick, burrowgast, inkwell, orrery, cogsley, pell, galefinch, sam, krit, dirtydom, rennet, vell, clatterclaw, ursel, chime, fizzle, gloam };
 const variantCache = {};
 return {
   has: id => !!BY[id],
@@ -1344,7 +1765,7 @@ const CHAMPS = [
     ab: { k: 'dash', name: 'Tunnel Up', cd: 10, range: 240, power: 90, stun: 1.0 },
     desc: 'Digs under and bursts out beneath the target, knocking them flat.' },
   { id: 'inkwell', name: 'Inkwell', cls: 'Mage', roles: ['Mid', 'Support'], tags: ['zone', 'scaling'], color: '#4752a0', scale: 1.25,
-    ab: { k: 'field', name: 'Blot', cd: 11, range: 230, radius: 100, power: 42, dur: 4 },
+    ab: { k: 'field', name: 'Blot', cd: 11, range: 230, radius: 100, power: 38, dur: 4 },
     desc: 'Splashes a pool of living ink that burns anyone standing in it. Gets stronger with gold.' },
   { id: 'orrery', name: 'Orrery', cls: 'Mage', roles: ['Mid'], tags: ['burst', 'teamfight'], color: '#d8a73b',
     ab: { k: 'nuke', name: 'Conjunction', cd: 10, range: 240, radius: 95, power: 140 },
@@ -1359,8 +1780,38 @@ const CHAMPS = [
     ab: { k: 'heal', name: 'Honey Swarm', cd: 10, radius: 230, power: 180 },
     desc: 'Releases the swarm to heal every ally nearby. Wins long fights.' },
   { id: 'galefinch', name: 'Galefinch', cls: 'Support', roles: ['Support', 'Mid'], tags: ['peel', 'sustain'], color: '#48c07a',
-    ab: { k: 'shield', name: 'Updraft', cd: 7, range: 280, power: 300 },
+    ab: { k: 'shield', name: 'Updraft', cd: 7, range: 280, power: 320 },
     desc: 'Sends a gust to the ally in the most danger, wrapping them in a wind shield.' },
+  { id: 'sam', name: 'Sam', cls: 'Assassin', roles: ['Jungle', 'Mid'], tags: ['burst', 'dive'], color: '#f08a2c',
+    ab: { k: 'blink', name: 'Nine Lives Pounce', cd: 11, range: 320, power: 205 },
+    desc: 'An orange tabby who wiggles, then pounces on the weakest enemy in reach and rakes them with both paws.' },
+  { id: 'krit', name: 'Krit', cls: 'Fighter', roles: ['Top', 'Jungle'], tags: ['engage', 'frontline'], color: '#8b1e2b',
+    ab: { k: 'slam', name: 'Grave Rise', cd: 12, range: 200, radius: 90, stun: 1.0, power: 90 },
+    desc: 'An undead warrior who drives his greatsword into the ground; skeletal hands burst up and hold every enemy nearby.' },
+  { id: 'dirtydom', name: 'DirtyDom', cls: 'Mage', roles: ['Mid', 'Support'], tags: ['poke'], color: '#4b2a6b',
+    ab: { k: 'bolt', name: 'Hexfire Lance', cd: 5, range: 330, power: 125 },
+    desc: 'An undead arcane mage who hurls a lance of green hexfire at the closest enemy, again and again.' },
+  { id: 'rennet', name: 'Rennet', cls: 'Marksman', roles: ['Carry', 'Mid'], tags: ['poke', 'siege'], color: '#5a7a3a', siege: 1.25,
+    ab: { k: 'nuke', name: 'Rockslide', cd: 9, range: 260, radius: 70, power: 95 },
+    desc: 'A goat slinger who whirls a fistful of stones onto a cluster of enemies. Tears down towers fast.' },
+  { id: 'vell', name: 'Vell', cls: 'Marksman', roles: ['Carry'], tags: ['pick', 'safe'], color: '#3f6a4a',
+    ab: { k: 'bolt', name: 'Stoop', cd: 7, range: 370, power: 135 },
+    desc: 'A hooded falconer whose hawk dives on the nearest enemy from long range.' },
+  { id: 'clatterclaw', name: 'Clatterclaw', cls: 'Tank', roles: ['Top', 'Support'], tags: ['engage', 'frontline'], color: '#d9543a',
+    ab: { k: 'slam', name: 'Teapot Tumble', cd: 12, range: 210, radius: 85, stun: 1.1, power: 75 },
+    desc: 'A hermit crab in a porcelain teapot that cannonballs onto the biggest cluster and stuns everyone it lands on.' },
+  { id: 'ursel', name: 'Ursel', cls: 'Fighter', roles: ['Jungle', 'Top'], tags: ['engage', 'dive'], color: '#c0392b',
+    ab: { k: 'dash', name: 'Timber!', cd: 10, range: 230, power: 95, stun: 0.8 },
+    desc: 'A lumberjack bear who charges in and chops a target down, knocking them flat.' },
+  { id: 'chime', name: 'Chime', cls: 'Support', roles: ['Support', 'Mid'], tags: ['engage', 'pick'], color: '#c98a3a',
+    ab: { k: 'root', name: 'Toll the Bell', cd: 11, range: 285, dur: 2.0, power: 60, aoe: 80 },
+    desc: 'A living temple bell whose toll rings out and roots every enemy in an area.' },
+  { id: 'fizzle', name: 'Fizzle', cls: 'Mage', roles: ['Mid'], tags: ['scaling', 'zone'], color: '#e04fd0', scale: 1.3,
+    ab: { k: 'field', name: 'Volatile Flask', cd: 12, range: 225, radius: 95, power: 48, dur: 4 },
+    desc: 'A young alchemist who smashes a flask into a fizzing puddle that burns anyone standing in it. Gets much stronger with gold.' },
+  { id: 'gloam', name: 'Gloam', cls: 'Support', roles: ['Support', 'Mid'], tags: ['peel', 'sustain'], color: '#2f4a6b',
+    ab: { k: 'shield', name: 'Beacon', cd: 6, range: 270, power: 330 },
+    desc: 'An old lighthouse keeper who swings his lantern beam onto the ally in the most danger, shielding them.' },
 ];
 const CHAMP = Object.fromEntries(CHAMPS.map(c => [c.id, c]));
 
@@ -1498,9 +1949,12 @@ function makeRoster(rng, used) {
 }
 
 // ---------------- Draft ----------------
-// 10 champions and no bans: the two teams split the whole roster in a snake draft.
+// 20 champions: 3 bans and 5 picks per side (bans, picks, bans, picks). No champion can be taken twice.
 const DRAFT_ORDER = [
-  ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+  ['ban', 0], ['ban', 1], ['ban', 0], ['ban', 1],
+  ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+  ['ban', 1], ['ban', 0],
+  ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
 ];
 function newDraft() { return { bans: [[], []], picks: [[], []], step: 0 }; }
 function available(d) { const taken = new Set([...d.bans[0], ...d.bans[1], ...d.picks[0], ...d.picks[1]]); return CHAMPS.filter(c => !taken.has(c.id)); }
@@ -2685,29 +3139,45 @@ function slots(t, hover) {
 }
 function renderDraft() {
   const done = draft.step >= OMM.DRAFT_ORDER.length;
-  const [, team] = done ? ['', -1] : OMM.DRAFT_ORDER[draft.step];
-  let run = 0; if (!done) for (let i = draft.step; i < OMM.DRAFT_ORDER.length && OMM.DRAFT_ORDER[i][1] === team; i++) run++;
+  const [kind, team] = done ? ['', -1] : OMM.DRAFT_ORDER[draft.step];
+  const ban = kind === 'ban', verb = ban ? 'ban' : 'pick';
+  let run = 0; if (!done) for (let i = draft.step; i < OMM.DRAFT_ORDER.length && OMM.DRAFT_ORDER[i][1] === team && OMM.DRAFT_ORDER[i][0] === kind; i++) run++;
+  // Number each step within its kind: Ban 1..6, Pick 1..10.
+  const nth = [], cnt = { ban: 0, pick: 0 }; for (const [k] of OMM.DRAFT_ORDER) nth.push(++cnt[k]);
   const names = [MY, oppClub];
   $('dName0').textContent = MY; $('oppName2').textContent = oppClub;
   for (const t of [0, 1]) { $('dAb' + t).textContent = abbr(names[t]); $('dTm' + t).classList.toggle('on', team === t); }
-  $('seq').innerHTML = OMM.DRAFT_ORDER.map(([, t], i) => `<i class="f${t} ${i < draft.step ? 'p' + t : ''} ${i === draft.step ? 'now' : ''}" title="Pick ${i + 1}: ${esc(names[t])}">${i + 1}</i>`).join('');
-  $('phase').textContent = done ? 'Draft complete' : `Pick ${draft.step + 1} of ${OMM.DRAFT_ORDER.length}`;
+  $('seq').innerHTML = OMM.DRAFT_ORDER.map(([k, t], i) => `<i class="f${t} ${k === 'ban' ? 'b' : ''} ${i < draft.step ? 'p' + t : ''} ${i === draft.step ? 'now' : ''}" title="${k === 'ban' ? 'Ban' : 'Pick'} ${nth[i]}: ${esc(names[t])}">${k === 'ban' ? '✕' : nth[i]}</i>`).join('');
+  $('phase').textContent = done ? 'Draft complete' : `${ban ? 'Ban' : 'Pick'} ${nth[draft.step]} of ${cnt[kind]}`;
   const call = $('turnText');
   call.className = 'bc-call ' + (done ? '' : team === 0 ? 'me' : 'opp');
-  call.textContent = done ? 'Lineups locked' : team === 0 ? (run > 1 ? `Your pick · ${run} in a row` : 'Your pick') : `${oppClub} ${run > 1 ? `picking ${run}` : 'picking'}`;
+  call.textContent = done ? 'Lineups locked' : team === 0 ? (run > 1 ? `Your ${verb} · ${run} in a row` : `Your ${verb}`) : `${oppClub} ${ban ? 'banning' : 'picking'}${run > 1 ? ` ${run}` : ''}`;
   $('timer').textContent = done || team ? '' : String(TURN_S); $('timer').classList.remove('low');
   $('tbar').className = 'tbar' + (team === 1 ? ' r' : ''); $('tbarI').style.width = done ? '0' : team === 1 ? '100%' : '100%';
   $('autoDraft').disabled = done;
   const sug = !done && myTurn() ? suggestion() : null;
-  const hover = [team === 0 ? (sel || sug) : null, team === 1 ? aiPick : null];
-  const by = {}; for (const t of [0, 1]) for (const id of draft.picks[t]) by[id] = t;
+  const hover = ban ? [null, null] : [team === 0 ? (sel || sug) : null, team === 1 ? aiPick : null];
+  const by = {}, banned = {}; for (const t of [0, 1]) { for (const id of draft.picks[t]) by[id] = t; for (const id of draft.bans[t]) banned[id] = t; }
+  // Ban strip: three slots a side, the hovered ban previewed in the open slot.
+  const banHover = ban ? (team === 0 ? (sel || sug) : aiPick) : null;
+  const perSide = OMM.DRAFT_ORDER.filter(([k, t]) => k === 'ban' && t === 0).length;
+  $('banRow').hidden = !perSide;
+  for (const t of [0, 1]) {
+    const ids = draft.bans[t].slice(), prevIdx = team === t && banHover && OMM.available(draft).some(a => a.id === banHover) ? ids.length : -1;
+    if (prevIdx >= 0) ids.push(banHover);
+    $('bans' + t).innerHTML = Array.from({ length: perSide }, (_, i) => {
+      const id = ids[i], c = id && CHAMP[id], pv = i === prevIdx, live = ban && team === t && i === draft.bans[t].length;
+      const fl = flash && flash[0] === t && flash[1] === id && i < draft.bans[t].length;
+      return `<span class="bs ${c ? 'has' : ''} ${pv ? 'hov' : ''} ${live ? 'live' : ''} ${fl ? 'lock' : ''}" title="${c ? (pv ? 'Banning ' : 'Banned: ') + c.name : 'Ban ' + (i + 1)}">${c ? `<img src="${SPR.has(c.id) ? SPR.champ(c.id).url : ''}" alt="${c.name}">` : ''}</span>`;
+    }).join('');
+  }
   for (const t of [0, 1]) {
     const S = slots(t, hover[t] && OMM.available(draft).some(a => a.id === hover[t]) ? hover[t] : null);
     // Glow the slot the hovered champion lands in, or every open slot while nothing is hovered.
     const anyPrev = S.some(s => s.preview);
     $('picks' + t).innerHTML = S.map(({ p, id, preview }) => {
       const c = id && CHAMP[id];
-      const live = team === t && (preview || (!anyPrev && !id));
+      const live = !ban && team === t && (preview || (!anyPrev && !id));
       const m = c && p.mastery.includes(c.id);
       const fl = flash && flash[0] === t && flash[1] === id;
       return `<div class="pc ${live ? 'live' : ''} ${preview ? 'hov' : ''} ${fl ? 'lock' : ''}" style="--bgc:${c ? c.color : 'transparent'}">
@@ -2719,8 +3189,8 @@ function renderDraft() {
   $('roleF').innerHTML = ['All', ...OMM.ROLES].map(r => `<button class="${roleF === r ? 'on' : ''}" data-r="${r}" aria-pressed="${roleF === r}" aria-label="${r}">${{ Jungle: 'Jgl', Support: 'Sup' }[r] || r}</button>`).join('');
   $('grid').innerHTML = CHAMPS.filter(c => roleF === 'All' || c.roles.includes(roleF)).map(c => {
     const fans = rosters[0].filter(p => p.mastery.includes(c.id)).map(p => p.name);
-    return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
-      ${c.id === sug ? '<span class="sug">PLAN</span>' : ''}${fans.length ? `<span class="star" title="${esc(fans.join(', '))}">★</span>` : ''}${champImg(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls}</span></button>`;
+    return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${c.id in banned ? 'gone ban' : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
+      ${c.id === sug ? `<span class="sug">${ban ? 'BAN?' : 'PLAN'}</span>` : ''}${fans.length ? `<span class="star" title="${esc(fans.join(', '))}">★</span>` : ''}${champImg(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls}</span></button>`;
   }).join('');
   renderDetail(sel || sug);
 }
@@ -2734,11 +3204,12 @@ function renderDetail(id) {
   const foes = rosters[1].filter(p => p.mastery.includes(c.id));
   const can = myTurn() && draft.step < OMM.DRAFT_ORDER.length;
   const open = OMM.available(draft).some(a => a.id === id);
+  const banStep = can && OMM.DRAFT_ORDER[draft.step][0] === 'ban';
   d.innerHTML = `${champImg(c)}<div><h3>${c.name} <span class="small mute" style="text-transform:none">${c.cls} · ${c.roles.join(' / ')}</span></h3>
-    <div><b>${c.ab.name}.</b> ${c.desc}</div>
-    <div class="small mute">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
+    <div class="abd"><b>${c.ab.name}.</b> ${c.desc}</div>
+    <div class="small mute sw">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
     <div class="small">${fans.length ? `<span class="tide">★ ${esc(fans.map(p => p.name + ' ' + p.mast[c.id]).join(', '))}</span> ` : ''}${foes.length ? `<span class="ember">Their ${esc(foes.map(p => p.name).join(', '))} plays this</span>` : ''}</div></div>
-    ${can ? `<button class="primary" id="lockBtn" ${open ? '' : 'disabled'}>Lock in ${c.name}</button>` : '<span></span>'}`;
+    ${can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'}<span class="lname"> ${c.name}</span></button>` : '<span></span>'}`;
   const b = $('lockBtn'); if (b) b.onclick = () => lock(id);
 }
 $('grid').addEventListener('click', e => {
@@ -3126,6 +3597,27 @@ $('goMatch').onclick = () => startMatch(false);
 
 // ---------- Boot ----------
 newClubs(false); renderSetup();
+{
+  // Phone view (standalone page only): shows this page in a 390x844 frame so the phone layout can be checked on a PC.
+  const inFrame = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
+  if (EMBED || inFrame) $('phoneTog').style.display = 'none';
+  else {
+    let frame = null;
+    const set = on => {
+      try { store && store.setItem('omm.phoneView', on ? '1' : ''); } catch (e) {}
+      $('phoneView').checked = on;
+      if (on && !frame) {
+        frame = document.createElement('div'); frame.className = 'phoneframe';
+        frame.innerHTML = `<label class="phonetog"><input type="checkbox" checked> Phone view (390 × 844)</label><iframe title="Phone view" src="${esc(location.href.split('#')[0])}"></iframe>`;
+        frame.querySelector('input').onchange = () => set(false);
+        document.body.appendChild(frame); document.body.style.overflow = 'hidden';
+      } else if (!on && frame) { frame.remove(); frame = null; document.body.style.overflow = ''; }
+    };
+    $('phoneView').onchange = e => set(e.target.checked);
+    let saved = false; try { saved = !!(store && store.getItem('omm.phoneView')); } catch (e) {}
+    if (saved) set(true);
+  }
+}
 if (EMBED) {
   // One server match per embed: no free rematches or opponent rerolls, and the shell owns the header.
   document.querySelector('header.top').style.display = 'none';

@@ -136,6 +136,143 @@
     "sustain"
    ],
    "color": "#48c07a"
+  },
+  {
+   "id": "sam",
+   "name": "Sam",
+   "cls": "Assassin",
+   "roles": [
+    "Jungle",
+    "Mid"
+   ],
+   "tags": [
+    "burst",
+    "dive"
+   ],
+   "color": "#f08a2c"
+  },
+  {
+   "id": "krit",
+   "name": "Krit",
+   "cls": "Fighter",
+   "roles": [
+    "Top",
+    "Jungle"
+   ],
+   "tags": [
+    "engage",
+    "frontline"
+   ],
+   "color": "#8b1e2b"
+  },
+  {
+   "id": "dirtydom",
+   "name": "DirtyDom",
+   "cls": "Mage",
+   "roles": [
+    "Mid",
+    "Support"
+   ],
+   "tags": [
+    "poke"
+   ],
+   "color": "#4b2a6b"
+  },
+  {
+   "id": "rennet",
+   "name": "Rennet",
+   "cls": "Marksman",
+   "roles": [
+    "Carry",
+    "Mid"
+   ],
+   "tags": [
+    "poke",
+    "siege"
+   ],
+   "color": "#5a7a3a"
+  },
+  {
+   "id": "vell",
+   "name": "Vell",
+   "cls": "Marksman",
+   "roles": [
+    "Carry"
+   ],
+   "tags": [
+    "pick",
+    "safe"
+   ],
+   "color": "#3f6a4a"
+  },
+  {
+   "id": "clatterclaw",
+   "name": "Clatterclaw",
+   "cls": "Tank",
+   "roles": [
+    "Top",
+    "Support"
+   ],
+   "tags": [
+    "engage",
+    "frontline"
+   ],
+   "color": "#d9543a"
+  },
+  {
+   "id": "ursel",
+   "name": "Ursel",
+   "cls": "Fighter",
+   "roles": [
+    "Jungle",
+    "Top"
+   ],
+   "tags": [
+    "engage",
+    "dive"
+   ],
+   "color": "#c0392b"
+  },
+  {
+   "id": "chime",
+   "name": "Chime",
+   "cls": "Support",
+   "roles": [
+    "Support",
+    "Mid"
+   ],
+   "tags": [
+    "engage",
+    "pick"
+   ],
+   "color": "#c98a3a"
+  },
+  {
+   "id": "fizzle",
+   "name": "Fizzle",
+   "cls": "Mage",
+   "roles": [
+    "Mid"
+   ],
+   "tags": [
+    "scaling",
+    "zone"
+   ],
+   "color": "#e04fd0"
+  },
+  {
+   "id": "gloam",
+   "name": "Gloam",
+   "cls": "Support",
+   "roles": [
+    "Support",
+    "Mid"
+   ],
+   "tags": [
+    "peel",
+    "sustain"
+   ],
+   "color": "#2f4a6b"
   }
  ],
  "counters": {
@@ -176,6 +313,22 @@
  ],
  "draftOrder": [
   [
+   "ban",
+   0
+  ],
+  [
+   "ban",
+   1
+  ],
+  [
+   "ban",
+   0
+  ],
+  [
+   "ban",
+   1
+  ],
+  [
    "pick",
    0
   ],
@@ -198,6 +351,14 @@
   [
    "pick",
    1
+  ],
+  [
+   "ban",
+   1
+  ],
+  [
+   "ban",
+   0
   ],
   [
    "pick",
@@ -216,5 +377,5 @@
    1
   ]
  ],
- "hasBans": false
+ "hasBans": true
 }

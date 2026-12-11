@@ -157,9 +157,18 @@
   .dp-cell .sub { font-size: 11px; }
   .dp-tagline { font-size: 10px; color: var(--dim); }
   .dp-tagline.good { color: var(--good); font-weight: 600; }
+  /* Phone view: a PC-only checkbox that narrows the app (and the match frame inside it) to a 390px phone width. */
+  .phonetog { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: none; align-items: center; gap: 6px; font-size: 13px; color: var(--dim);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; cursor: pointer; }
+  .phonetog input { width: 16px; height: 16px; margin: 0; }
+  @media (min-width: 700px) { .phonetog { display: flex; } }
+  body.phone .app, body.phone .app.wide { max-width: 390px; box-shadow: 0 0 0 1px var(--line); }
+  body.phone nav.tabbar, body.phone .sheet { max-width: 390px; }
+  body.phone #matchFrame { height: min(844px, calc(100dvh - 50px)); }
 </style>
 </head>
 <body>
+<label class="phonetog" title="Preview the phone layout on a PC"><input type="checkbox" id="phoneView"> Phone view</label>
 <div class="app">
   <header>
     <div class="row spread">
@@ -679,6 +688,12 @@ async function release() {
 }
 
 // ---------- boot ----------
+{
+  const pv = document.getElementById('phoneView');
+  const setPhone = on => { document.body.classList.toggle('phone', on); pv.checked = on; localStorage.setItem('omm.phoneView', on ? '1' : ''); };
+  pv.onchange = () => setPhone(pv.checked);
+  setPhone(!!localStorage.getItem('omm.phoneView'));
+}
 setView(['team', 'fa', 'league', 'match'].includes(localStorage.getItem('omm.view')) ? localStorage.getItem('omm.view') : 'team');
 (async () => {
   try {
