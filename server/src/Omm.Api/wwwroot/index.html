@@ -664,15 +664,27 @@ async function watchFixture(id) {
   const fx = await api('/fixtures/' + id);
   if (!fx.input) { toast('No replay for this match.', 'bad'); return; }
   state.watching = true;
-  // match.html reads this from its parent and plays the stored sim input, which reproduces the server's result exactly.
-  window.OMM_WATCH = { input: fx.input, onBack: closeArena };
+  // Open the replay page built for the sim version this match was played on (older matches have none: the current
+  // page). It re-runs the stored input, checks it against the stored result before playing, and says so if it can't
+  // show the real game.
+  const v = fx.input.simVersion;
+  let page = 'match.html';
+  if (v && /^[0-9a-f]{6,40}$/.test(v)) {
+    const r = await fetch(`replays/${v}.html`, { method: 'HEAD' }).catch(() => null);
+    if (r && r.ok) page = `replays/${v}.html`;
+  }
+  const f = fx.fixture;
+  const result = f.winner == null ? null : { winner: f.winner, kills: [f.homeKills, f.awayKills], towers: [f.homeTowers, f.awayTowers], durationS: f.durationS };
+  const note = `${stageName(f)} · replay`;
+  window.OMM_WATCH = { input: fx.input, result, onBack: closeArena,
+    onCheck: c => { $('arenaNote').textContent = note + (c.ok ? ' · checked, this is the real game' : ' · can\'t be shown exactly'); } };
   setView('match');
-  $('arenaTitle').textContent = `${fx.fixture.home.name} vs ${fx.fixture.away.name}`;
-  $('arenaNote').textContent = `${stageName(fx.fixture)} · replay`;
+  $('arenaTitle').textContent = `${f.home.name} vs ${f.away.name}`;
+  $('arenaNote').textContent = note;
   $('lobby').hidden = true; $('arena').hidden = false;
   document.querySelector('.app').classList.add('wide');
   $('tabbar').hidden = true; document.querySelector('header').hidden = true; renderCoach();
-  $('matchFrame').src = 'match.html?watch=' + id;
+  $('matchFrame').src = page + '?watch=' + id;
 }
 
 // ---------- navigation ----------
