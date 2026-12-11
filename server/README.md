@@ -101,6 +101,15 @@ Design: weekly Splits inside four-week Seasons ([design doc](https://claude.ai/a
   `prototype/phase0/src/sim.js`): both drafts by the draft AI from the seed, each side's saved five and game plan
   (best OVR fills gaps; a role with nobody gets a trialist 10 OVR below the team average). The fixture stores the exact
   sim input, and the app's replay of it reproduces the server's result (covered by a test).
+- **Replays.** The stored input is a replay record: it also holds `simVersion` (a hash of `sim.js`, see `sim/version.js`)
+  and `result` with a fingerprint of the finished match. `build-match.js` keeps one replay page per sim version in
+  `wwwroot/replays/<version>.html`, and the app opens the page for the version a match was played on, so a match replays
+  on the exact sim that played it even after the sim changes. **Commit new replay pages and never delete old ones.**
+  Before it plays, the page runs the match once off screen and checks the fingerprint (older results without one are
+  checked on winner, kills, towers and length). If it doesn't match, the page says the replay can't be shown exactly,
+  gives the real result, and only plays a re-run, labelled "not the real game", if asked. The sim avoids `Math.hypot`,
+  `Math.sin` and the like, which may round differently in Safari and Chrome. `tests/ui/replay.test.mjs` covers all of
+  this without the API: `cd tests/ui && npm run test:replay`.
 - **Rollover.** Places 1-4 from the playoffs, 5-8 from the table. The champion goes up (the best-placed human if a CPU won);
   7th and 8th of the table go down, except a club promoted last week (the next human above goes instead). At the Season
   break Apex and Premier send 5th-8th down and Premier and Elite send both finalists up.
@@ -158,7 +167,8 @@ out of saved plans.
 
 ## Match tab
 
-`wwwroot/match.html` is built from `prototype/phase0/src` by `node build-match.js` (rerun after any sim or UI change there).
+`wwwroot/match.html` and `wwwroot/replays/<sim version>.html` are built from `prototype/phase0/src` by `node build-match.js`
+(rerun after any sim or UI change there, and commit the new replay page).
 The shell creates the match on the server, then loads `match.html` in a frame; a small bridge reads the match from the
 parent page and hands it to the prototype's `OMM_EMBED` hook. The DB still has placeholder champion ids (`champ_mid_3`),
 so the bridge maps each onto a sim champion of that role; regenerate the seed with the sim's ids to drop that step.

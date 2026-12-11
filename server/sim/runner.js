@@ -4,14 +4,21 @@
 //
 // Job:    { id, seed, home: { name, players: [MatchPlayer], plan: { aggr, focus }, draft: DraftPlan|null }, away: { ... } }
 //         `draft` is the club's saved draft plan (see normalizePlan in sim.js); null or empty = the draft AI picks.
-// Answer: { id, ok: true, winner, homeKills, awayKills, homeTowers, awayTowers, durationS, input }
+// Answer: { id, ok: true, winner, homeKills, awayKills, homeTowers, awayTowers, durationS, simVersion, input }
 //         { id, ok: false, error }
-// `input` is what createMatch was given (sim rosters, picks, tactics, seed): store it for replays.
+// `input` is the replay record: what createMatch was given (sim rosters, picks, tactics, seed), plus `simVersion`
+// (which sim played it, see version.js) and `result` (the outcome and its fingerprint, which a replay checks itself
+// against before it plays). Store it as is.
 'use strict';
 const path = require('path');
 const readline = require('readline');
 const simPath = process.env.OMM_SIM || path.join(__dirname, '..', '..', 'prototype', 'phase0', 'src', 'sim.js');
 const OMM = require(simPath);
+const SIM_VERSION = require('./version').simVersionOf(simPath);
+// The replay page for this version comes from `node build-match.js`. Without it, new results can't be replayed exactly.
+const replayPage = path.join(__dirname, '..', 'src', 'Omm.Api', 'wwwroot', 'replays', SIM_VERSION + '.html');
+if (!process.env.OMM_SIM && !require('fs').existsSync(replayPage))
+  process.stderr.write(`sim ${SIM_VERSION} has no replay page; run: node server/build-match.js\n`);
 
 const AGGR = ['safe', 'balanced', 'aggressive'], FOCUS = ['objectives', 'teamfight', 'split'];
 
@@ -64,8 +71,12 @@ function run(job) {
   // createMatch keeps references to the team objects; give it a copy so `input` stays clean for storage.
   const S = OMM.createMatch(JSON.parse(JSON.stringify(input)));
   OMM.runToEnd(S);
+  const durationS = Math.max(1, Math.round(S.time));
+  input.simVersion = SIM_VERSION;
+  input.result = { winner: S.winner, kills: [S.teams[0].kills, S.teams[1].kills], towers: [S.teams[0].towers, S.teams[1].towers],
+    durationS, check: OMM.fingerprint(S) };
   return { winner: S.winner, homeKills: S.teams[0].kills, awayKills: S.teams[1].kills, homeTowers: S.teams[0].towers,
-    awayTowers: S.teams[1].towers, durationS: Math.max(1, Math.round(S.time)), input };
+    awayTowers: S.teams[1].towers, durationS, simVersion: SIM_VERSION, input };
 }
 
 const rl = readline.createInterface({ input: process.stdin });

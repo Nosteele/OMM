@@ -156,13 +156,16 @@ const CAMPS = [
   [{ x: 740, y: 400 }, { x: 600, y: 240 }],
 ];
 
-function laneLen(path) { let l = 0; for (let i = 1; i < path.length; i++) l += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y); return l; }
+// Distance with plain IEEE arithmetic (exact in every JS engine). The built-in hypot is allowed to round differently in
+// Safari and Chrome, which would let a replay on a phone drift from the server's result.
+function hyp(x, y) { return Math.sqrt(x * x + y * y); }
+function laneLen(path) { let l = 0; for (let i = 1; i < path.length; i++) l += hyp(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y); return l; }
 const LANE_LEN = Object.fromEntries(LANE_NAMES.map(n => [n, laneLen(LANES[n])]));
 // Point at fraction s (0 = blue base, 1 = red base) along a lane.
 function lanePoint(lane, s) {
   const p = LANES[lane]; let d = Math.max(0, Math.min(1, s)) * LANE_LEN[lane];
   for (let i = 1; i < p.length; i++) {
-    const seg = Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+    const seg = hyp(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
     if (d <= seg || i === p.length - 1) { const f = seg ? Math.min(1, d / seg) : 0; return { x: p[i - 1].x + (p[i].x - p[i - 1].x) * f, y: p[i - 1].y + (p[i].y - p[i - 1].y) * f }; }
     d -= seg;
   }
@@ -175,13 +178,13 @@ function laneParam(lane, x, y) {
     const ax = p[i - 1].x, ay = p[i - 1].y, bx = p[i].x, by = p[i].y;
     const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, seg = Math.sqrt(L2);
     let f = ((x - ax) * dx + (y - ay) * dy) / L2; f = Math.max(0, Math.min(1, f));
-    const d = Math.hypot(ax + dx * f - x, ay + dy * f - y);
+    const d = hyp(ax + dx * f - x, ay + dy * f - y);
     if (d < best) { best = d; bs = (acc + seg * f) / LANE_LEN[lane]; }
     acc += seg;
   }
   return bs;
 }
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a, b) => hyp(a.x - b.x, a.y - b.y);
 
 function landmark(x, y) {
   if (dist({ x, y }, PITS.warden) < 130) return 'the Warden pit';
@@ -687,7 +690,7 @@ function kill(S, src, tgt) {
 
 function trackFight(S, winnerTeam, x, y) {
   const f = S.openFight;
-  if (f && S.time - f.last < 7 && Math.hypot(f.x - x, f.y - y) < 450) {
+  if (f && S.time - f.last < 7 && hyp(f.x - x, f.y - y) < 450) {
     f.k[winnerTeam]++; f.last = S.time; f.x = (f.x + x) / 2; f.y = (f.y + y) / 2;
   } else {
     closeFight(S);
@@ -893,7 +896,7 @@ function champThink(S, u) {
     const tw = enemyTowerAt(S, u.team, dest);
     if (tw && T.mode !== 'push' && !minionCover(S, u.team, tw) && !(T.mode === 'group' && S.champs.filter(a => a.alive && a.team === u.team && dist(a, tw) < 380).length >= 3)) {
       // stop just outside tower range
-      const dx = dest.x - tw.x, dy = dest.y - tw.y, d = Math.hypot(dx, dy) || 1;
+      const dx = dest.x - tw.x, dy = dest.y - tw.y, d = hyp(dx, dy) || 1;
       const k = (tw.range + 25) / d;
       const sx = tw.x + dx * k, sy = tw.y + dy * k;
       // approach along own side
@@ -976,7 +979,7 @@ function destination(S, u) {
 
 function moveTo(S, u, x, y) {
   if (u.rootT > 0 || u.stunT > 0) return;
-  const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+  const dx = x - u.x, dy = y - u.y, d = hyp(dx, dy);
   if (d < 2) return;
   const step = Math.min(d, u.ms * DT);
   u.x += dx / d * step; u.y += dy / d * step;
@@ -1220,7 +1223,7 @@ function step(S) {
   // champion separation (cosmetic)
   const cs = S.champs.filter(u => u.alive);
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
-    const a = cs[i], b = cs[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    const a = cs[i], b = cs[j], dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy);
     if (d > 0 && d < 16) { const k = (16 - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
   }
   // clean up
@@ -1248,6 +1251,18 @@ function coachCall(S, t, type) {
   return true;
 }
 
+// Fingerprint of a finished match, stored with every league result so a replay can prove it played out exactly
+// the same way. Covers the result and every champion's line; any change to the sim (or engine drift) changes it.
+// Number-to-string is exactly specified in JS, so the same state gives the same text, and FNV-1a the same hash, everywhere.
+function fingerprint(S) {
+  const parts = [S.winner, S.tick, S.byPoints ? 1 : 0, S.events.length];
+  for (const T of S.teams) parts.push(T.kills, T.towers, T.objectives.length);
+  for (const c of S.champs) parts.push(c.def.id, c.player.id, c.kills, c.deaths, c.assists, c.cs, c.level, c.gold, c.dmgDealt, c.healed, c.items.join('+'));
+  const s = parts.join('|');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 function runToEnd(S, maxT) { while (!S.over && S.time < (maxT || 1e9)) step(S); return S; }
 
 // ---------- Post-match analysis ----------
@@ -1316,6 +1331,6 @@ function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t 
 
 const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
   makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment,
-  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
+  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, fingerprint, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
