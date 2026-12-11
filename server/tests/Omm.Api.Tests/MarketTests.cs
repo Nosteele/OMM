@@ -16,7 +16,10 @@ public class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("ConnectionStrings:Omm", Conn);
         builder.UseSetting("Market:RosterLimit", "8");
-        builder.UseSetting("Market:WageCap", "8000");
+        builder.UseSetting("Market:StartingBalance", "10000");
+        builder.UseSetting("League:AutoTick", "false");
+        builder.UseSetting("League:DevEndpoints", "true");
+        builder.UseSetting("League:DormantAfterDays", "100000");   // the test clock jumps years ahead
         builder.UseSetting("Market:MaxContractSeasons", "3");
     }
 }
@@ -133,14 +136,28 @@ public class MarketTests(ApiFactory f) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task Wage_cap_is_enforced()
+    public async Task Signings_must_be_affordable_and_money_buys_stars()
     {
         var club = await NewClub();
+        Assert.Equal(10000, club.Balance);
         var star = (await FreeAgents("minOvr=85&sort=wage&dir=desc&limit=1")).Items[0];
-        Assert.True(star.Wage > 8000);
+        Assert.True(star.Wage > 10000);
         var res = await Sign(club.Id, star.Id);
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
-        Assert.Equal("over_cap", await ErrorCode(res));
+        Assert.Equal("cant_afford", await ErrorCode(res));
+
+        // No wage cap: a rich club can sign the same star.
+        await using (var db = Npgsql.NpgsqlDataSource.Create(ApiFactory.Conn))
+        await using (var cmd = db.CreateCommand($"update clubs set balance = 1000000 where id = '{club.Id}'"))
+            await cmd.ExecuteNonQueryAsync();
+        Assert.Equal(HttpStatusCode.OK, (await Sign(club.Id, star.Id)).StatusCode);
+
+        // A club in the red can't sign anyone.
+        await using (var db = Npgsql.NpgsqlDataSource.Create(ApiFactory.Conn))
+        await using (var cmd = db.CreateCommand($"update clubs set balance = -1 where id = '{club.Id}'"))
+            await cmd.ExecuteNonQueryAsync();
+        var cheap = (await FreeAgents("maxWage=60&limit=1&sort=wage")).Items[0];
+        Assert.Equal("in_the_red", await ErrorCode(await Sign(club.Id, cheap.Id)));
     }
 
     [Fact]

@@ -9,6 +9,12 @@ builder.Services.AddSingleton(NpgsqlDataSource.Create(connString));
 builder.Services.Configure<MarketRules>(builder.Configuration.GetSection("Market"));
 builder.Services.AddSingleton<Market>();
 builder.Services.AddSingleton<Matches>();
+builder.Services.Configure<SimOptions>(builder.Configuration.GetSection("Sim"));
+builder.Services.Configure<LeagueOptions>(builder.Configuration.GetSection("League"));
+builder.Services.AddSingleton<SimRunner>();
+builder.Services.AddSingleton<LeagueClock>();
+builder.Services.AddSingleton<LeagueService>();
+builder.Services.AddHostedService<LeagueTicker>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 
 var app = builder.Build();
@@ -30,16 +36,22 @@ api.MapGet("/players/{id:guid}", async (Guid id, Market m) =>
 // Clubs. No auth yet: these are dev endpoints until accounts exist (Sign in with Apple/Google).
 api.MapGet("/clubs", async (Market m) => Results.Ok(await m.Clubs()));
 
-api.MapPost("/clubs", async (NewClub body, Market m) =>
+api.MapPost("/clubs", async (NewClub body, Market m, LeagueService league) =>
 {
     var name = body.Name?.Trim();
     if (string.IsNullOrEmpty(name) || name.Length > 40) return Results.BadRequest(new { error = "bad_name" });
     var club = await m.CreateClub(name);
-    return club is null ? Results.Conflict(new { error = "name_taken" }) : Results.Created($"/api/clubs/{club.Id}", club);
+    if (club is null) return Results.Conflict(new { error = "name_taken" });
+    await league.Join(club.Id);   // takes a CPU seat early in the week, else joins at the next draw
+    return Results.Created($"/api/clubs/{club.Id}", club);
 });
 
-api.MapGet("/clubs/{id:guid}", async (Guid id, Market m) =>
-    await m.Club(id) is { } c ? Results.Ok(c) : Results.NotFound());
+api.MapGet("/clubs/{id:guid}", async (Guid id, Market m, LeagueService league) =>
+{
+    if (await m.Club(id) is not { } c) return Results.NotFound();
+    await league.Seen(id);
+    return Results.Ok(c);
+});
 
 api.MapPost("/clubs/{id:guid}/signings", async (Guid id, SignRequest body, Market m) =>
 {
@@ -53,8 +65,9 @@ api.MapPost("/clubs/{id:guid}/releases", async (Guid id, ReleaseRequest body, Ma
     return r.Error is null ? Results.Ok(r.Club) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
 });
 
-api.MapPut("/clubs/{id:guid}/lineup", async (Guid id, LineupRequest body, Market m) =>
+api.MapPut("/clubs/{id:guid}/lineup", async (Guid id, LineupRequest body, Market m, LeagueService league) =>
 {
+    if (await league.LockedUntil(id) is { } k) return Locked(k);
     var r = await m.SetLineup(id, body.PlayerIds);
     return r.Error is null ? Results.Ok(r.Club) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
 });
@@ -78,6 +91,58 @@ api.MapPost("/clubs/{id:guid}/matches/{matchId:guid}/result", async (Guid id, Gu
     return r.Error is null ? Results.Ok(r.Value) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
 });
 
+// League ladder: weekly Splits, tiers, promotion and relegation. Matches are simmed by the server at fixed kickoffs.
+api.MapGet("/ladder", async (LeagueService l) => Results.Ok(await l.LadderInfo()));
+
+api.MapGet("/clubs/{id:guid}/league", async (Guid id, LeagueService l) =>
+    await l.ForClub(id) is { } v ? Results.Ok(v) : Results.NotFound());
+
+api.MapPost("/clubs/{id:guid}/league/reveal", async (Guid id, LeagueService l) =>
+    await l.MarkRevealed(id) ? Results.NoContent() : Results.NotFound());
+
+api.MapGet("/clubs/{id:guid}/history", async (Guid id, LeagueService l) => Results.Ok(await l.History(id)));
+
+api.MapPut("/clubs/{id:guid}/game-plan", async (Guid id, GamePlan body, LeagueService l) =>
+{
+    if (body is null || !body.Valid)
+        return Results.BadRequest(new { error = "bad_plan", message = "aggr: safe, balanced or aggressive; focus: objectives, teamfight or split." });
+    if (await l.LockedUntil(id) is { } k) return Locked(k);
+    return await l.SetPlan(id, body) is { } p ? Results.Ok(p) : Results.NotFound();
+});
+
+api.MapGet("/leagues/{id:guid}", async (Guid id, LeagueService l) =>
+    await l.League(id) is { } v ? Results.Ok(v) : Results.NotFound());
+
+api.MapGet("/fixtures/{id:guid}", async (Guid id, LeagueService l) =>
+    await l.Fixture(id) is { } v ? Results.Ok(v) : Results.NotFound());
+
+// Dev only: move the league clock forward (runs everything that falls due) and wipe the ladder.
+var leagueOpts = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<LeagueOptions>>().Value;
+if (app.Environment.IsDevelopment() || leagueOpts.DevEndpoints)
+{
+    api.MapGet("/dev/clock", (LeagueClock c) => Results.Ok(new { now = c.Now, offsetHours = c.Offset.TotalHours }));
+    api.MapPost("/dev/clock", async (DevClock body, LeagueClock c, LeagueService l) =>
+    {
+        var target = body.To ?? c.Now + TimeSpan.FromMinutes(body.AdvanceMinutes ?? 0);
+        if (!await l.HasSplit() && target > c.Now) c.Offset += target - c.Now;   // no ladder yet: jump straight there
+        // Walk forward a few hours at a time so every kickoff, playoff and rollover happens in order, week by week.
+        while (c.Now < target)
+        {
+            var step = target - c.Now;
+            c.Offset += step > TimeSpan.FromHours(4) ? TimeSpan.FromHours(4) : step;
+            await l.Tick();
+        }
+        await l.Tick();
+        return Results.Ok(new { now = c.Now, offsetHours = c.Offset.TotalHours });
+    });
+    api.MapPost("/dev/league/reset", async (bool? benchExisting, LeagueService l) => { await l.Reset(benchExisting ?? false); return Results.NoContent(); });
+}
+
 app.Run();
+
+static IResult Locked(DateTimeOffset kickoff) => Results.Json(new { error = "locked",
+    message = $"Lineups are locked for the match at {kickoff:HH:mm} UTC. Changes apply to the next one." }, statusCode: 409);
+
+public record DevClock(DateTimeOffset? To, double? AdvanceMinutes);
 
 public partial class Program { }

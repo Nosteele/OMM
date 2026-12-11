@@ -1,0 +1,63 @@
+// League match runner. The API keeps a few of these processes alive and sends one JSON job per line on stdin;
+// each answer is one JSON line on stdout. It runs the same sim.js the app uses, so a replay on the phone
+// (same seed, same rosters, same picks, same tactics) plays out exactly as the server scored it.
+//
+// Job:    { id, seed, home: { name, players: [MatchPlayer], plan: { aggr, focus } }, away: { ... } }
+// Answer: { id, ok: true, winner, homeKills, awayKills, homeTowers, awayTowers, durationS, input }
+//         { id, ok: false, error }
+// `input` is what createMatch was given (sim rosters, picks, tactics, seed): store it for replays.
+'use strict';
+const path = require('path');
+const readline = require('readline');
+const simPath = process.env.OMM_SIM || path.join(__dirname, '..', '..', 'prototype', 'phase0', 'src', 'sim.js');
+const OMM = require(simPath);
+
+const AGGR = ['safe', 'balanced', 'aggressive'], FOCUS = ['objectives', 'teamfight', 'split'];
+
+// The player DB still uses placeholder champion ids (champ_<role>_<n>). Map each onto the sim champions that
+// list that role, the same way the app's match page does (server/build-match.js), so pools stay on-role.
+function simChamp(id) {
+  if (OMM.CHAMP[id]) return id;
+  const m = /^champ_([a-z]+)_(\d+)$/.exec(id); if (!m) return null;
+  const role = m[1][0].toUpperCase() + m[1].slice(1);
+  const pool = OMM.CHAMPS.filter(c => c.roles.includes(role));
+  return pool.length ? pool[(+m[2] - 1) % pool.length].id : null;
+}
+
+function toSim(p) {
+  const best = {};
+  for (const x of p.mastery || []) { const id = simChamp(x.championId); if (id && !(best[id] >= x.value)) best[id] = x.value; }
+  const ids = Object.keys(best).sort((a, b) => best[b] - best[a]);
+  let keep = ids.filter(id => best[id] >= 50).slice(0, 3); if (!keep.length) keep = ids.slice(0, 1);
+  const mast = {}; keep.forEach(id => { mast[id] = best[id]; });
+  const s = p.stats;
+  return { id: p.id, name: p.handle, role: p.role, rating: p.ovr, stats: { MEC: s.mec, LAN: s.lan, TF: s.tf, MAC: s.mac, CON: s.con, COM: s.com }, mastery: keep, mast };
+}
+
+function plan(p) {
+  return { aggr: AGGR.includes(p && p.aggr) ? p.aggr : 'balanced', focus: FOCUS.includes(p && p.focus) ? p.focus : 'teamfight' };
+}
+
+function run(job) {
+  const rosters = [job.home.players.map(toSim), job.away.players.map(toSim)];
+  // Both drafts are made by the draft AI from a stream derived from the seed, so the job is fully deterministic.
+  const rng = OMM.makeRng((job.seed ^ 0x5bd1e995) >>> 0), d = OMM.newDraft();
+  while (d.step < OMM.DRAFT_ORDER.length) { const [, t] = OMM.DRAFT_ORDER[d.step]; OMM.applyDraft(d, OMM.aiChoice(d, t, rosters, rng)); }
+  const input = { seed: job.seed, teams: [
+    { name: job.home.name, roster: rosters[0], picks: d.picks[0], tactic: plan(job.home.plan) },
+    { name: job.away.name, roster: rosters[1], picks: d.picks[1], tactic: plan(job.away.plan) }] };
+  // createMatch keeps references to the team objects; give it a copy so `input` stays clean for storage.
+  const S = OMM.createMatch(JSON.parse(JSON.stringify(input)));
+  OMM.runToEnd(S);
+  return { winner: S.winner, homeKills: S.teams[0].kills, awayKills: S.teams[1].kills, homeTowers: S.teams[0].towers,
+    awayTowers: S.teams[1].towers, durationS: Math.max(1, Math.round(S.time)), input };
+}
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', line => {
+  if (!line.trim()) return;
+  let job;
+  try { job = JSON.parse(line); } catch (e) { process.stdout.write(JSON.stringify({ id: null, ok: false, error: 'bad_json' }) + '\n'); return; }
+  try { process.stdout.write(JSON.stringify(Object.assign({ id: job.id, ok: true }, run(job))) + '\n'); }
+  catch (e) { process.stdout.write(JSON.stringify({ id: job.id, ok: false, error: String(e && e.message || e) }) + '\n'); }
+});

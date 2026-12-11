@@ -1,0 +1,139 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Omm.Api.Tests;
+
+/// Runs a real ladder end to end on the test database: draw, kickoffs simmed by the server, playoffs, rollover with
+/// promotion and relegation, takeovers, and the Season break. The clock is moved with the dev endpoint.
+public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
+{
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    static readonly string[] Roles = ["Top", "Jungle", "Mid", "Carry", "Support"];
+    readonly HttpClient http = f.CreateClient();
+
+    // A Monday in winter, far from today, so the schedule is fixed: Mon 2030-01-07 00:00 New York = 05:00 UTC.
+    static readonly DateTimeOffset Week1 = DateTimeOffset.Parse("2030-01-07T05:00:00Z");
+
+    async Task Clock(DateTimeOffset to) =>
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/api/dev/clock", new { to })).StatusCode);
+
+    async Task<ClubInfo> NewClub(string tag)
+    {
+        var res = await http.PostAsJsonAsync("/api/clubs", new { name = $"lg-{tag}-" + Guid.NewGuid().ToString("N")[..10] });
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        return (await res.Content.ReadFromJsonAsync<ClubInfo>(Json))!;
+    }
+
+    async Task Fill(ClubInfo club, int offset)
+    {
+        foreach (var role in Roles)
+        {
+            var page = (await http.GetFromJsonAsync<Page<PlayerSummary>>($"/api/free-agents?role={role}&maxWage=700&sort=handle&limit=1&offset={offset}", Json))!;
+            var res = await http.PostAsJsonAsync($"/api/clubs/{club.Id}/signings", new { playerId = page.Items[0].Id, seasons = 1 });
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        }
+    }
+
+    Task<JsonNode> Get(string url) => http.GetFromJsonAsync<JsonNode>(url)!;
+
+    static async Task<string?> ErrorCode(HttpResponseMessage res) =>
+        (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString();
+
+    [Fact]
+    public async Task A_ladder_plays_out_week_by_week()
+    {
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsync("/api/dev/league/reset?benchExisting=true", null)).StatusCode);
+        var clubs = new List<ClubInfo>();
+        for (var i = 0; i < 10; i++) { var c = await NewClub($"{i}"); await Fill(c, 40 + i * 7); clubs.Add(c); }
+
+        // ---- The draw: 10 clubs fill Apex (8) and one Premier league with 6 CPU seats. Sealed until opened.
+        await Clock(Week1.AddHours(1));
+        var ladder = await Get("/api/ladder");
+        Assert.Equal(1, (int)ladder["split"]!["week"]!);
+        var tiers = ladder["tiers"]!.AsArray();
+        Assert.Equal(2, tiers.Count);
+        Assert.Equal(8, (int)tiers[0]!["clubs"]!);
+        Assert.Equal(2, (int)tiers[1]!["clubs"]!);
+        Assert.Equal(6, (int)tiers[1]!["cpuSeats"]!);
+
+        var mine = await Get($"/api/clubs/{clubs[0].Id}/league");
+        Assert.True((bool)mine["inLeague"]!);
+        Assert.False((bool)mine["revealed"]!);
+        Assert.Equal(8, mine["league"]!["seats"]!.AsArray().Count);
+        Assert.Equal(28, mine["league"]!["fixtures"]!.AsArray().Count);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsync($"/api/clubs/{clubs[0].Id}/league/reveal", null)).StatusCode);
+        Assert.True((bool)(await Get($"/api/clubs/{clubs[0].Id}/league"))["revealed"]!);
+
+        // ---- Game plan, and the lineup lock 10 minutes before a kickoff (Mon 12:00 = 17:00 UTC).
+        var bad = await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/game-plan", new { aggr = "reckless", focus = "split" });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/game-plan", new { aggr = "aggressive", focus = "objectives" })).StatusCode);
+        await Clock(Week1.AddHours(11).AddMinutes(55));
+        var locked = await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/lineup", new { playerIds = Array.Empty<Guid>() });
+        Assert.Equal("locked", await ErrorCode(locked));
+
+        // ---- Regular season done by Thursday night; the top four are seeded into Saturday's semifinals.
+        await Clock(Week1.AddDays(3).AddHours(21));
+        var league = (await Get($"/api/clubs/{clubs[0].Id}/league"))["league"]!;
+        Assert.Equal("playoffs", (string)league["split"]!["state"]!);
+        foreach (var row in league["table"]!.AsArray()) Assert.Equal(7, (int)row!["wins"]! + (int)row["losses"]!);
+        var fixtures = league["fixtures"]!.AsArray();
+        Assert.All(fixtures.Where(x => (string)x!["stage"]! == "regular"), x => Assert.Equal("done", (string)x!["status"]!));
+        Assert.Equal(6, fixtures.Count(x => (string)x!["stage"]! == "semi"));
+
+        // A played fixture carries the exact sim input; the app's own sim replays it to the same result.
+        var played = fixtures.First(x => (string)x!["stage"]! == "regular")!;
+        var detail = await Get($"/api/fixtures/{(string)played["id"]!}");
+        Assert.Equal((int)played["winner"]!, Replay(detail["input"]!));
+        var winCredits = 0;
+        foreach (var c in clubs) winCredits += (await Ledger(c.Id)).Count(e => e.StartsWith("Win, round"));
+        Assert.True(winCredits > 0);
+
+        // ---- Sunday 23:00 rollover: payouts, one champion up from Premier, Apex's 7th and 8th down, next week drawn.
+        await Clock(Week1.AddDays(7).AddHours(1));
+        var results = new List<JsonNode>();
+        foreach (var c in clubs) results.AddRange((await Get($"/api/clubs/{c.Id}/history"))["splits"]!.AsArray()!);
+        Assert.Equal(10, results.Count);
+        Assert.Equal(1, results.Count(r => (string)r["move"]! == "up"));
+        Assert.Equal(2, results.Count(r => (string)r["move"]! == "down" && (int)r["tier"]! == 0));
+        Assert.All(results, r => Assert.True((int)r["coins"]! > 0));
+        ladder = await Get("/api/ladder");
+        Assert.Equal(2, (int)ladder["split"]!["week"]!);
+        Assert.Equal("regular", (string)ladder["split"]!["state"]!);
+
+        // ---- A club created on Monday takes over a CPU seat in the bottom tier straight away.
+        var late = await NewClub("late");
+        var lateView = await Get($"/api/clubs/{late.Id}/league");
+        Assert.True((bool)lateView["inLeague"]!);
+        Assert.Equal("Premier", (string)lateView["tierName"]!);
+
+        // ---- Season break after week 4: everyone is a year older and 1-season contracts run out.
+        var someone = (await http.GetFromJsonAsync<ClubInfo>($"/api/clubs/{clubs[1].Id}", Json))!.Roster[0];
+        await Clock(Week1.AddDays(28).AddHours(1));
+        ladder = await Get("/api/ladder");
+        Assert.Equal(2, (int)ladder["split"]!["season"]!);
+        Assert.Equal(1, (int)ladder["split"]!["week"]!);
+        var after = (await http.GetFromJsonAsync<PlayerDetail>($"/api/players/{someone.Id}", Json))!;
+        Assert.Equal(someone.Age + 1, after.Age);
+        Assert.Null(after.ClubId);
+        Assert.Equal("expire", after.History[0].Kind);
+    }
+
+    async Task<string[]> Ledger(Guid club) =>
+        (await Get($"/api/clubs/{club}/history"))["ledger"]!.AsArray().Select(e => (string)e!["reason"]!).ToArray();
+
+    /// Runs the stored input through prototype/phase0/src/sim.js in Node and returns the winner (0 home, 1 away).
+    static int Replay(JsonNode input)
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../.."));
+        var sim = Path.Combine(root, "prototype", "phase0", "src", "sim.js").Replace("\\", "/");
+        var script = $"const OMM=require('{sim}');let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{{const S=OMM.createMatch(JSON.parse(s));OMM.runToEnd(S);console.log(S.winner)}})";
+        var p = Process.Start(new ProcessStartInfo("node", ["-e", script]) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        p.StandardInput.Write(input.ToJsonString()); p.StandardInput.Close();
+        var outp = p.StandardOutput.ReadToEnd(); p.WaitForExit();
+        return int.Parse(outp.Trim());
+    }
+}
