@@ -13,7 +13,9 @@ const ICON = {
   Marksman: 'M20 8 A12 12 0 1 1 19.9 8 Z M20 12.5 A7.5 7.5 0 1 0 20.1 12.5 Z M20 16.5 A3.5 3.5 0 1 1 19.9 16.5 Z',
   Support: 'M16.5 8 H23.5 V16.5 H32 V23.5 H23.5 V32 H16.5 V23.5 H8 V16.5 H16.5 Z',
 };
-const glyph = c => `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="${c.color}"/><path d="${ICON[c.cls]}" fill="#0d1118" fill-opacity=".8" fill-rule="evenodd"/></svg>`;
+const glyph = c => SPR.has(c.id)
+  ? `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="${c.color}" fill-opacity=".38"/><image href="${SPR.champ(c.id).url}" x="2" y="2" width="36" height="36" style="image-rendering:pixelated"/></svg>`
+  : `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="${c.color}"/><path d="${ICON[c.cls]}" fill="#0d1118" fill-opacity=".8" fill-rule="evenodd"/></svg>`;
 
 let store = null; try { store = window.localStorage; } catch (e) {}
 const getPlayed = () => { try { return +(store && store.getItem('omm.played')) || 0; } catch (e) { return 0; } };
@@ -70,12 +72,11 @@ function renderDraft() {
   const [kind, team] = done ? ['', 0] : OMM.DRAFT_ORDER[draft.step];
   const cnt = { b: [0, 0], p: [0, 0] };
   $('seq').innerHTML = OMM.DRAFT_ORDER.map(([k, t], i) => `<i class="${i < draft.step ? (k === 'ban' ? 'b' : 'p') + t : ''} ${i === draft.step ? 'now' : ''}" title="${k} ${t ? oppClub : 'Tide'}"></i>`).join('');
-  $('phase').textContent = done ? 'Draft complete' : (draft.step < 4 ? 'Ban phase 1' : draft.step < 10 ? 'Pick phase 1' : draft.step < 12 ? 'Ban phase 2' : 'Pick phase 2');
+  $('phase').textContent = done ? 'Draft complete' : `Pick ${draft.step + 1} of ${OMM.DRAFT_ORDER.length}`;
   $('turnText').innerHTML = done ? 'Locked in' : team === 0 ? `Your ${kind}` : `<span class="ember">${esc(oppClub)}</span> is ${kind === 'ban' ? 'banning' : 'picking'}…`;
   $('timer').textContent = done || team ? '' : '30';
   $('autoDraft').disabled = done;
   for (const t of [0, 1]) {
-    $('bans' + t).innerHTML = [0, 1, 2].map(i => { const id = draft.bans[t][i]; return `<span class="${id ? 'x' : ''}" title="${id ? CHAMP[id].name : ''}">${id ? glyph(CHAMP[id]) : ''}</span>`; }).join('');
     $('picks' + t).innerHTML = [0, 1, 2, 3, 4].map(i => { const id = draft.picks[t][i]; const c = id && CHAMP[id]; return `<div class="slot">${c ? glyph(c) + `<span>${c.name}<span class="who">${c.cls} · ${c.roles.join('/')}</span></span>` : '<span class="mute small">…</span>'}</div>`; }).join('');
   }
   const taken = new Set([...draft.bans[0], ...draft.bans[1], ...draft.picks[0], ...draft.picks[1]]);
@@ -154,26 +155,65 @@ function startTactics() {
 
 // ---------- Match ----------
 let staticMap = null;
+// Pixel-art battlefield: terrain is painted at 2 map units per pixel, the same pixel size as the 2x champion sprites.
 function buildStatic() {
-  const c = document.createElement('canvas'); c.width = c.height = 1000;
-  const g = c.getContext('2d');
-  g.fillStyle = '#17241b'; g.fillRect(0, 0, 1000, 1000);
+  const N = 500, K = 1000 / N;
+  const img = new ImageData(N, N), px = img.data;
   const r = OMM.makeRng(42);
-  for (let i = 0; i < 140; i++) { g.fillStyle = r() < 0.5 ? '#132018' : '#1b2a20'; g.beginPath(); g.arc(r() * 1000, r() * 1000, 14 + r() * 40, 0, 7); g.fill(); }
-  // river
-  g.strokeStyle = '#1b3a4d'; g.lineWidth = 78; g.lineCap = 'round'; g.beginPath(); g.moveTo(-20, -20); g.lineTo(1020, 1020); g.stroke();
-  g.strokeStyle = '#21465c'; g.lineWidth = 40; g.beginPath(); g.moveTo(-20, -20); g.lineTo(1020, 1020); g.stroke();
-  // lanes
-  g.strokeStyle = '#3b3a2b'; g.lineWidth = 46; g.lineJoin = 'round';
-  for (const l of Object.values(OMM.LANES)) { g.beginPath(); g.moveTo(l[0].x, l[0].y); for (const p of l.slice(1)) g.lineTo(p.x, p.y); g.stroke(); }
-  g.strokeStyle = '#45432f'; g.lineWidth = 30;
-  for (const l of Object.values(OMM.LANES)) { g.beginPath(); g.moveTo(l[0].x, l[0].y); for (const p of l.slice(1)) g.lineTo(p.x, p.y); g.stroke(); }
-  // bases
-  OMM.BASE.forEach((b, t) => { g.fillStyle = TEAM_COL[t] + '26'; g.beginPath(); g.arc(b.x, b.y, 125, 0, 7); g.fill(); g.strokeStyle = TEAM_COL[t] + '66'; g.lineWidth = 3; g.stroke(); });
-  // pits
-  for (const p of Object.values(OMM.PITS)) { g.fillStyle = '#0f1d26'; g.beginPath(); g.arc(p.x, p.y, 52, 0, 7); g.fill(); g.strokeStyle = '#f2c14e55'; g.lineWidth = 3; g.stroke(); }
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const P = { g: ['#365f35', '#386236', '#345c33', '#3a6538'], tuft: '#4f8146', fl: ['#e8d36a', '#e78aa8', '#d7e3f0'],
+    dirt: ['#6e5a3c', '#76623f', '#66533a', '#7d6845'], edge: '#4b3f2c', sand: '#b9a46e', sandD: '#a08c5c',
+    deep: '#1f4c73', water: '#2a6090', foam: '#7fb7d9', stone: ['#56536a', '#5e5b73'], stoneL: '#77748d', pit: '#1c2430', rim: '#c9a23f' };
+  const C = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, Array.isArray(v) ? v.map(hex) : hex(v)]));
+  const segD = (x, y, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - a.x - t * dx, y - a.y - t * dy); };
+  const laneD = (x, y) => { let m = 1e9; for (const l of Object.values(OMM.LANES)) for (let i = 1; i < l.length; i++) m = Math.min(m, segD(x, y, l[i - 1], l[i])); return m; };
+  const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const set = (i, c) => { px[i * 4] = c[0]; px[i * 4 + 1] = c[1]; px[i * 4 + 2] = c[2]; px[i * 4 + 3] = 255; };
+  const tint = (c, t, k) => c.map((v, j) => Math.round(v + (t[j] - v) * k));
+  const teamC = [hex('#3a9cff'), hex('#ff5b3d')];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) * K, y = (j + 0.5) * K, n = hash(i, j), idx = j * N + i;
+    const bd = OMM.BASE.map(b => Math.hypot(x - b.x, y - b.y));
+    const pd = Object.values(OMM.PITS).map(p => Math.hypot(x - p.x, y - p.y));
+    const rv = Math.abs(x - y) / Math.SQRT2, ld = laneD(x, y);
+    let c;
+    const bt = bd[0] < 125 ? 0 : bd[1] < 125 ? 1 : -1;
+    if (bt >= 0) { const t = ((i >> 3) + (j >> 3)) & 1; c = tint(C.stone[t], teamC[bt], 0.18); if ((i & 7) === 0 || (j & 7) === 0) c = tint(c, [20, 16, 30], 0.35); if (bd[bt] > 119) c = C.stoneL; }
+    else if (Math.min(...pd) < 52) { const d = Math.min(...pd); c = d > 47 ? C.rim : tint(C.pit, [0, 0, 0], n * 0.25); if (d < 47 && ((i + j) & 7) === 0 && n < 0.5) c = [38, 46, 60]; }
+    else if (ld < 23) c = C.dirt[Math.floor(n * 4)];
+    else if (ld < 26) c = C.edge;
+    else if (rv < 20) c = C.deep;
+    else if (rv < 38) c = (n < 0.12 && ((i + 2 * j) % 9 < 3)) ? C.foam : C.water;
+    else if (rv < 43) c = n < 0.5 ? C.sand : C.sandD;
+    else { c = C.g[Math.floor(n * 4)]; if (n > 0.997) c = C.fl[Math.floor(hash(j, i) * 3)]; else if (n > 0.975 && hash(j, i) < 0.5) { c = C.tuft; if (j > 0) set(idx - N, C.tuft); } }
+    set(idx, c);
+  }
+  // Trees fill the jungle, kept clear of lanes, river, bases, pits and camps.
+  const camps = OMM.CAMPS.flat();
+  const okTree = (x, y) => laneD(x, y) > 52 && Math.abs(x - y) / Math.SQRT2 > 70 && OMM.BASE.every(b => Math.hypot(x - b.x, y - b.y) > 170)
+    && Object.values(OMM.PITS).every(p => Math.hypot(x - p.x, y - p.y) > 95) && camps.every(p => Math.hypot(x - p.x, y - p.y) > 60) && x > 30 && y > 30 && x < 970 && y < 970;
+  const trees = [];
+  for (let k = 0; k < 900 && trees.length < 75; k++) { const x = r() * 1000, y = r() * 1000; if (okTree(x, y) && trees.every(t => Math.hypot(t.x - x, t.y - y) > 46)) trees.push({ x, y }); }
+  trees.sort((a, b) => a.y - b.y);
+  const TD = hex('#1f3d24'), TM = hex('#2c5430'), TL = hex('#41743f'), TR = hex('#5a3d24'), OL = hex('#120c1e');
+  for (const t of trees) {
+    const cx = Math.round(t.x / K), cy = Math.round(t.y / K), R = 7 + Math.floor(hash(cx, cy) * 3);
+    for (let dy = -R - 1; dy <= R + 6; dy++) for (let dx = -R - 1; dx <= R + 1; dx++) {
+      const i = cx + dx, j = cy + dy; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const d = Math.hypot(dx, dy * 1.1), trunk = Math.abs(dx) <= 1 && dy > R - 3 && dy <= R + 4;
+      if (d <= R) set(j * N + i, d > R - 1.5 && dy > 0 ? TD : (dx + dy < -R * 0.5 ? TL : (hash(i, j) < 0.15 ? TD : TM)));
+      else if (trunk) set(j * N + i, TR);
+      else if (d <= R + 1 && dy < R - 2) set(j * N + i, OL);
+    }
+  }
+  const lo = document.createElement('canvas'); lo.width = lo.height = N; lo.getContext('2d').putImageData(img, 0, 0);
+  const c = document.createElement('canvas'); c.width = c.height = 1000;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(lo, 0, 0, 1000, 1000);
   return c;
 }
+const face = new Map();
+const sprite = (g, cv, x, y, w, h) => g.drawImage(cv, Math.round(x - w / 2), Math.round(y - h), w, h);
+const shadow = (g, x, y, rx, col) => { g.fillStyle = col || '#00000055'; g.beginPath(); g.ellipse(x, y, rx, rx * 0.38, 0, 0, 7); g.fill(); };
 const lerp = (a, b, f) => a + (b - a) * f;
 function hpBar(g, x, y, w, frac, col, shieldFrac) {
   g.fillStyle = '#000000aa'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 7);
@@ -182,14 +222,15 @@ function hpBar(g, x, y, w, frac, col, shieldFrac) {
 }
 function draw(g, S, a) {
   if (!staticMap) staticMap = buildStatic();
+  g.imageSmoothingEnabled = false;
   g.drawImage(staticMap, 0, 0);
   const now = S.time + a * DT;
   // monsters
   for (const m of Object.values(S.mons)) {
     if (m.alive) {
-      g.fillStyle = m.type === 'warden' ? '#d9b84a' : '#c07d3c'; g.beginPath(); g.arc(m.x, m.y, m.r + 6, 0, 7); g.fill();
-      g.strokeStyle = '#2a1e05'; g.lineWidth = 3; g.stroke();
-      hpBar(g, m.x, m.y - m.r - 20, 60, m.hp / m.maxHp, '#f2c14e', 0);
+      const sz = m.type === 'warden' ? 72 : 88;
+      shadow(g, m.x, m.y + 18, sz * 0.38); sprite(g, SPR.mon(m.type), m.x, m.y + 22, sz, sz);
+      hpBar(g, m.x, m.y - sz + 14, 60, m.hp / m.maxHp, '#f2c14e', 0);
       g.fillStyle = '#f2c14e'; g.font = '600 18px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(m.name, m.x, m.y + m.r + 26);
     } else if (m.spawnAt > S.time) {
       g.fillStyle = '#f2c14e88'; g.font = '600 18px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(`${m.name} ${OMM.fmt(m.spawnAt - S.time)}`, m.x, m.y + 6);
@@ -200,25 +241,20 @@ function draw(g, S, a) {
   // structures
   for (const s of S.units) {
     if (s.kind !== 'tower' && s.kind !== 'core') continue;
-    if (!s.alive) { g.fillStyle = '#3a3f48'; g.fillRect(s.x - 10, s.y - 6, 20, 12); continue; }
+    if (!s.alive) { g.fillStyle = '#3d3a4a'; for (const [dx, dy] of [[-12, 4], [-4, 8], [6, 2], [10, 9], [-8, -2]]) g.fillRect(s.x + dx, s.y + dy, 8, 6); continue; }
     const col = TEAM_COL[s.team];
     if (s.kind === 'tower') {
-      g.fillStyle = '#0d1118'; g.fillRect(s.x - 17, s.y - 17, 34, 34);
-      g.fillStyle = col; g.fillRect(s.x - 13, s.y - 13, 26, 26);
-      g.fillStyle = '#0d1118'; g.fillRect(s.x - 5, s.y - 5, 10, 10);
-      if (!OMM.structureVulnerable(S, s)) { g.strokeStyle = '#ffffff55'; g.lineWidth = 2; g.strokeRect(s.x - 20, s.y - 20, 40, 40); }
-    } else {
-      g.fillStyle = col; g.beginPath(); for (let i = 0; i < 6; i++) { const an = Math.PI / 3 * i; g.lineTo(s.x + Math.cos(an) * 30, s.y + Math.sin(an) * 30); } g.closePath(); g.fill();
-      g.strokeStyle = '#0d1118'; g.lineWidth = 5; g.stroke();
-    }
-    if (s.hp < s.maxHp) hpBar(g, s.x, s.y - 32, 44, s.hp / s.maxHp, col, 0);
+      if (!OMM.structureVulnerable(S, s)) { g.strokeStyle = '#ffffff66'; g.lineWidth = 2; g.beginPath(); g.ellipse(s.x, s.y + 16, 26, 10, 0, 0, 7); g.stroke(); }
+      shadow(g, s.x, s.y + 16, 22); sprite(g, SPR.tower(s.team), s.x, s.y + 20, 64, 64);
+    } else { shadow(g, s.x, s.y + 22, 32); sprite(g, SPR.core(s.team), s.x, s.y + 28, 80, 80); }
+    if (s.hp < s.maxHp) hpBar(g, s.x, s.y - (s.kind === 'core' ? 58 : 50), 44, s.hp / s.maxHp, col, 0);
   }
   // minions
   for (const m of S.units) {
     if (m.kind !== 'minion' || !m.alive) continue;
     const x = lerp(m.px, m.x, a), y = lerp(m.py, m.y, a);
-    g.fillStyle = TEAM_COL[m.team]; g.beginPath(); g.arc(x, y, m.ranged ? 5 : 7, 0, 7); g.fill();
-    g.strokeStyle = '#0d1118'; g.lineWidth = 2; g.stroke();
+    const left = m.x < m.px - 0.01 ? 1 : 0;
+    shadow(g, x, y + 6, 7); sprite(g, SPR.minion(m.team, !!m.ranged)[left], x, y + 9, 24, 24);
   }
   // fx: shots
   for (const f of S.fx) {
@@ -236,13 +272,17 @@ function draw(g, S, a) {
   for (const u of S.champs) {
     if (!u.alive) continue;
     const x = lerp(u.px, u.x, a), y = lerp(u.py, u.y, a);
-    g.fillStyle = '#0d1118'; g.beginPath(); g.arc(x, y, 22, 0, 7); g.fill();
-    g.fillStyle = TEAM_COL[u.team]; g.beginPath(); g.arc(x, y, 20, 0, 7); g.fill();
-    g.fillStyle = u.def.color; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill();
-    g.fillStyle = '#0d1118'; g.font = '700 14px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(u.def.name.slice(0, 2), x, y + 5);
-    hpBar(g, x, y - 34, 42, u.hp / u.maxHp, u.team ? '#ff7a5e' : '#6fb8ff', u.shield / u.maxHp);
-    if (u.stunT > 0 || u.rootT > 0) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 26, 0, 7); g.stroke(); }
-    if (u.retreating) { g.fillStyle = '#ffffff99'; g.font = '600 12px Inter,sans-serif'; g.fillText('↩', x + 24, y - 20); }
+    // Facing: keep the last horizontal direction; blue starts facing right (toward red), red facing left.
+    const dx = u.x - u.px; let fl = face.has(u.uid) ? face.get(u.uid) : u.team;
+    if (Math.abs(dx) > 0.05) { fl = dx < 0 ? 1 : 0; face.set(u.uid, fl); }
+    // Team ring under the feet, then the 2x sprite (64 map units) standing on it.
+    g.fillStyle = '#0d1118aa'; g.beginPath(); g.ellipse(x, y + 16, 24, 9, 0, 0, 7); g.fill();
+    g.strokeStyle = TEAM_COL[u.team]; g.lineWidth = 4; g.beginPath(); g.ellipse(x, y + 16, 22, 8, 0, 0, 7); g.stroke();
+    if (SPR.has(u.def.id)) sprite(g, SPR.champ(u.def.id).f[fl][Math.floor(now * 2.5 + u.uid * 0.37) & 1], x, y + 22, 64, 64);
+    else { g.fillStyle = u.def.color; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill(); }
+    hpBar(g, x, y - 50, 42, u.hp / u.maxHp, u.team ? '#ff7a5e' : '#6fb8ff', u.shield / u.maxHp);
+    if (u.stunT > 0 || u.rootT > 0) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y + 16, 30, 12, 0, 0, 7); g.stroke(); }
+    if (u.retreating) { g.fillStyle = '#ffffffcc'; g.font = '600 14px Inter,sans-serif'; g.textAlign = 'center'; g.fillText('↩', x + 28, y - 38); }
   }
   // fx: rings, deaths, labels
   for (const f of S.fx) {
