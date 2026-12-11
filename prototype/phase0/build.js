@@ -7,6 +7,6 @@ console.log('built', out.length);
 const review = fs.readFileSync('src/anim-review.html', 'utf8')
   .replace('/*SPR*/', () => fs.readFileSync('src/sprites.js', 'utf8'))
   .replace('/*ANIM*/', () => fs.readFileSync('src/anims.js', 'utf8'))
-  .replace('OMM_IDS', JSON.stringify(['harpa', 'tollgate', 'ferra', 'mothwick', 'burrowgast', 'inkwell', 'orrery', 'cogsley', 'pell', 'galefinch']));
+  .replace('OMM_IDS', JSON.stringify(['harpa', 'tollgate', 'ferra', 'mothwick', 'burrowgast', 'inkwell', 'orrery', 'cogsley', 'pell', 'galefinch', 'sam', 'krit', 'dirtydom', 'rennet', 'vell', 'clatterclaw', 'ursel', 'chime', 'fizzle', 'gloam']));
 fs.writeFileSync('dist/anims.html', review);
 console.log('built dist/anims.html', review.length);
