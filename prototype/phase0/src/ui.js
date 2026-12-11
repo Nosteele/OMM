@@ -164,10 +164,10 @@ function renderDetail(id) {
   const open = OMM.available(draft).some(a => a.id === id);
   const banStep = can && OMM.DRAFT_ORDER[draft.step][0] === 'ban';
   d.innerHTML = `${champImg(c)}<div><h3>${c.name} <span class="small mute" style="text-transform:none">${c.cls} · ${c.roles.join(' / ')}</span></h3>
-    <div><b>${c.ab.name}.</b> ${c.desc}</div>
-    <div class="small mute">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
+    <div class="abd"><b>${c.ab.name}.</b> ${c.desc}</div>
+    <div class="small mute sw">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
     <div class="small">${fans.length ? `<span class="tide">★ ${esc(fans.map(p => p.name + ' ' + p.mast[c.id]).join(', '))}</span> ` : ''}${foes.length ? `<span class="ember">Their ${esc(foes.map(p => p.name).join(', '))} plays this</span>` : ''}</div></div>
-    ${can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'} ${c.name}</button>` : '<span></span>'}`;
+    ${can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'}<span class="lname"> ${c.name}</span></button>` : '<span></span>'}`;
   const b = $('lockBtn'); if (b) b.onclick = () => lock(id);
 }
 $('grid').addEventListener('click', e => {
@@ -538,6 +538,27 @@ $('goMatch').onclick = () => startMatch(false);
 
 // ---------- Boot ----------
 newClubs(false); renderSetup();
+{
+  // Phone view (standalone page only): shows this page in a 390x844 frame so the phone layout can be checked on a PC.
+  const inFrame = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
+  if (EMBED || inFrame) $('phoneTog').style.display = 'none';
+  else {
+    let frame = null;
+    const set = on => {
+      try { store && store.setItem('omm.phoneView', on ? '1' : ''); } catch (e) {}
+      $('phoneView').checked = on;
+      if (on && !frame) {
+        frame = document.createElement('div'); frame.className = 'phoneframe';
+        frame.innerHTML = `<label class="phonetog"><input type="checkbox" checked> Phone view (390 × 844)</label><iframe title="Phone view" src="${esc(location.href.split('#')[0])}"></iframe>`;
+        frame.querySelector('input').onchange = () => set(false);
+        document.body.appendChild(frame); document.body.style.overflow = 'hidden';
+      } else if (!on && frame) { frame.remove(); frame = null; document.body.style.overflow = ''; }
+    };
+    $('phoneView').onchange = e => set(e.target.checked);
+    let saved = false; try { saved = !!(store && store.getItem('omm.phoneView')); } catch (e) {}
+    if (saved) set(true);
+  }
+}
 if (EMBED) {
   // One server match per embed: no free rematches or opponent rerolls, and the shell owns the header.
   document.querySelector('header.top').style.display = 'none';
