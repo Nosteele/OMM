@@ -242,7 +242,11 @@ function draw(g, S, a) {
     }
   }
   // ground effects
-  for (const f of S.effects) { g.fillStyle = TEAM_COL[f.team] + '30'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); g.strokeStyle = '#ff9a3c88'; g.lineWidth = 2; g.stroke(); }
+  for (const f of S.effects) {
+    const A = f.src && f.src.def && ANIM.get(f.src.def.id);
+    if (A && A.field) { A.field(g, f, now); continue; }
+    g.fillStyle = TEAM_COL[f.team] + '30'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); g.strokeStyle = '#ff9a3c88'; g.lineWidth = 2; g.stroke();
+  }
   // structures
   for (const s of S.units) {
     if (s.kind !== 'tower' && s.kind !== 'core') continue;
@@ -284,7 +288,7 @@ function draw(g, S, a) {
     const r = acts.get(f.src) || {};
     if (r[f.k] == null || age < r[f.k]) { r[f.k] = age; const tx = f.k === 'atk' ? f.tx : f.x; if (Math.abs(tx - u.x) > 4) r.face = tx < u.x ? 1 : 0; }
     acts.set(f.src, r);
-    if (f.tgt != null && A.flash(f, age)) flashU.add(f.tgt);
+    if (f.tgt != null && ANIM.flash(u.def.id, f, age)) flashU.add(f.tgt);
   }
   for (const u of S.champs) {
     if (!u.alive) continue;
@@ -302,7 +306,8 @@ function draw(g, S, a) {
     pos.set(u.uid, { x, y, fl });
     if (SPR.has(u.def.id)) {
       const fr = Math.floor(now * 2.5 + u.uid * 0.37) & 1;
-      let cv = (pose && A.sprite(fl, fr, pose)) || SPR.champ(u.def.id).f[fl][fr];
+      let cv = ANIM.sprite(u.def.id, fl, pose) || SPR.champ(u.def.id).f[fl][fr];
+      if (act) ANIM.aura(g, u.def.id, act.cast, u, cv, x, y);
       if (flashU.has(u.uid)) cv = ANIM.white(cv);
       sprite(g, cv, x, y + 22, 64, 64);
     }
@@ -319,7 +324,7 @@ function draw(g, S, a) {
     if (!A) continue;
     if (f.k === 'cast') castKeys.add(f.t + '|' + f.x + '|' + f.y);
     if (age < 0 || age > A.life[f.k]) continue;
-    A.draw(g, f, age, u.alive ? pos.get(f.src) : null, f.tgt != null && byUid.get(f.tgt) && byUid.get(f.tgt).alive ? pos.get(f.tgt) : null);
+    A.draw(g, f, age, u.alive ? pos.get(f.src) : null, f.tgt != null && byUid.get(f.tgt) && byUid.get(f.tgt).alive ? pos.get(f.tgt) : null, { byUid, pos });
   }
   // fx: rings, deaths, labels
   for (const f of S.fx) {
