@@ -39,9 +39,15 @@
   .grid3 input, .grid3 select { width: 100%; }
   .count { color: var(--dim); font-size: 12px; padding: 6px 14px; }
   ul.list { list-style: none; margin: 0; padding: 0 8px 90px; }
-  li.p { display: grid; grid-template-columns: 38px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  li.p { display: grid; grid-template-columns: 46px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
   li.p:active { background: var(--panel); }
   .role { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #111; }
+  /* player portrait on a role-coloured tile, role tag in the corner */
+  .face { position: relative; width: 46px; height: 46px; border-radius: 10px; overflow: hidden; background: var(--panel2); }
+  .face .bg { position: absolute; inset: 0; opacity: .3; }
+  .face img { position: absolute; inset: 1px 0 0; width: 46px; height: 46px; image-rendering: pixelated; }
+  .face .tag-r { position: absolute; left: 0; bottom: 0; font-size: 9px; font-weight: 800; color: #111; padding: 1px 4px; border-top-right-radius: 6px; line-height: 1.2; }
+  .face.lg { width: 72px; height: 72px; border-radius: 14px; } .face.lg img { width: 72px; height: 72px; } .face.lg .tag-r { font-size: 11px; }
   .r-Top { background: var(--top); } .r-Jungle { background: var(--jungle); } .r-Mid { background: var(--mid); }
   .r-Carry { background: var(--carry); } .r-Support { background: var(--support); }
   .name { font-weight: 600; }
@@ -95,7 +101,7 @@
   .big { font-size: 26px; font-weight: 800; }
   .rec { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
   .rec div { background: var(--panel2); border-radius: 10px; padding: 8px 4px; }
-  .slot { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .slot { display: grid; grid-template-columns: 46px 1fr auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .slot:last-child { border-bottom: 0; }
   .slot.empty .name { color: var(--warn); }
   .slot .ovr b { font-size: 16px; }
@@ -213,6 +219,7 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast"></div>
 
+<script src="portraits.js"></script>
 <script>
 // Thin client: every read and write goes through the API. The server enforces all rules.
 const $ = id => document.getElementById(id);
@@ -322,7 +329,7 @@ async function fetchPage(append) {
 }
 function rowHtml(p, opts = {}) {
   return `<li class="p" data-id="${p.id}">
-    <div class="role r-${p.role}">${p.role.slice(0, 3).toUpperCase()}</div>
+    ${face(p, opts.club)}
     <div><div class="name">${esc(p.handle)}</div><div class="sub">${p.age} · ${esc(p.archetype)}${opts.contract ? ` · ${p.contractSeasons} season${p.contractSeasons === 1 ? '' : 's'} left` : ''}</div></div>
     <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}</span></div>
     <div class="wage"><b>${fmt(p.wage)}</b>/season</div>
@@ -335,6 +342,11 @@ for (const id of ['sort', 'champ', 'fitsCap']) $(id).onchange = reload;
 $('faList').onclick = e => { const li = e.target.closest('li.p'); if (li) openPlayer(li.dataset.id); };
 
 // ---------- team ----------
+// Portrait from the player's id; the jersey is the club's kit (training top for free agents).
+function face(p, clubId, cls = '') {
+  const r = p.role, colors = PORTRAIT.clubColors(clubId);
+  return `<div class="face ${cls}"><div class="bg r-${r}"></div><img src="${PORTRAIT.url(p.id, { colors, age: p.age })}" alt=""><span class="tag-r r-${r}">${r.slice(0, 3).toUpperCase()}</span></div>`;
+}
 const roleBadge = r => `<div class="role r-${r}">${r.slice(0, 3).toUpperCase()}</div>`;
 const starters = () => new Set((state.club?.lineup || []).filter(Boolean));
 function renderTeam() {
@@ -352,11 +364,11 @@ function renderTeam() {
   $('lineupList').innerHTML = ROLES.map((r, i) => {
     const p = c.roster.find(x => x.id === c.lineup[i]);
     const options = c.roster.filter(x => x.role === r).length;
-    return p ? `<div class="slot" data-role="${r}" data-id="${p.id}">${roleBadge(r)}<div><div class="name">${esc(p.handle)}</div><div class="sub">${esc(p.archetype)} · age ${p.age}${options > 1 ? ` · ${options - 1} on bench` : ''}</div></div><div class="ovr"><b>${p.ovr}</b><span>OVR</span></div></div>`
+    return p ? `<div class="slot" data-role="${r}" data-id="${p.id}">${face(p, c.id)}<div><div class="name">${esc(p.handle)}</div><div class="sub">${esc(p.archetype)} · age ${p.age}${options > 1 ? ` · ${options - 1} on bench` : ''}</div></div><div class="ovr"><b>${p.ovr}</b><span>OVR</span></div></div>`
       : `<div class="slot empty" data-role="${r}">${roleBadge(r)}<div><div class="name">No ${r}</div><div class="sub">Tap to find a ${r} in free agency</div></div><div></div></div>`;
   }).join('');
   const bench = c.roster.filter(p => !starters().has(p.id));
-  $('benchList').innerHTML = bench.length ? `<ul class="list" style="padding:0">${bench.map(p => rowHtml(p, { contract: true })).join('')}</ul>`
+  $('benchList').innerHTML = bench.length ? `<ul class="list" style="padding:0">${bench.map(p => rowHtml(p, { contract: true, club: c.id })).join('')}</ul>`
     : `<div class="sub">No subs. Roster ${c.roster.length}/${c.rosterLimit}.</div>`;
   renderLobby();
 }
@@ -372,7 +384,7 @@ $('teamPlay').onclick = () => setView('match');
 function openSlotPicker(role) {
   const c = state.club, cur = c.lineup[ROLES.indexOf(role)];
   $('sheet').innerHTML = `<h2>Starting ${role}</h2><div class="sub">Pick who starts. The rest sit on the bench.</div>
-    <ul class="list" style="padding:8px 0 0" id="pickList">${c.roster.filter(p => p.role === role).map(p => rowHtml(p, { contract: true }).replace('<li class="p"', `<li class="p" style="${p.id === cur ? 'background:var(--panel2);border-radius:10px' : ''}"`)).join('')}</ul>
+    <ul class="list" style="padding:8px 0 0" id="pickList">${c.roster.filter(p => p.role === role).map(p => rowHtml(p, { contract: true, club: c.id }).replace('<li class="p"', `<li class="p" style="${p.id === cur ? 'background:var(--panel2);border-radius:10px' : ''}"`)).join('')}</ul>
     <div class="sub" style="margin-top:8px">Highlighted: current starter. Long list? Release players from their card.</div>`;
   $('pickList').onclick = async e => { const li = e.target.closest('li.p'); if (li) { await makeStarter(li.dataset.id); closeSheet(); } };
   $('scrim').classList.add('open'); $('sheet').classList.add('open');
@@ -603,7 +615,7 @@ function renderSheet() {
       <button class="primary" id="signBtn" ${problem ? 'disabled' : ''}>Sign ${esc(p.handle)}</button></div>`;
   }
   $('sheet').innerHTML = `
-    <div class="row spread"><div class="row"><div class="role r-${p.role}">${p.role.slice(0, 3).toUpperCase()}</div>
+    <div class="row spread"><div class="row">${face(p, p.clubId, 'lg')}
       <div><h2>${esc(p.handle)}</h2><div class="sub">${p.role} · ${esc(p.archetype)} · age ${p.age}</div></div></div>
       <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}</span></div></div>
     <div class="stats">${stats}</div>
