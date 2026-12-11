@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OMM · Free agents</title>
+<title>OMM</title>
 <style>
   :root {
     --bg: #0f1218; --panel: #171c25; --panel2: #1f2531; --line: #2a3140; --text: #e8ecf3; --dim: #8b95a8;
@@ -77,13 +77,45 @@
   .toast.show { display: block; }
   .toast.good { border-color: var(--good); } .toast.bad { border-color: var(--bad); }
   .dev { font-size: 11px; color: var(--dim); }
+  /* shell */
+  .app { padding-bottom: 64px; }
+  .app.wide { max-width: 1240px; padding-bottom: 0; }
+  .brand { font-weight: 800; letter-spacing: .04em; }
+  .brand span { color: var(--dim); font-weight: 500; margin-left: 6px; }
+  nav.tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 460px; z-index: 10;
+    display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  nav.tabbar button { border: 0; border-radius: 0; background: none; padding: 10px 4px 9px; color: var(--dim); font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  nav.tabbar button svg { width: 22px; height: 22px; }
+  nav.tabbar button.on { color: var(--accent); font-weight: 600; }
+  [hidden] { display: none !important; }
+  .pad { padding: 12px 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .big { font-size: 26px; font-weight: 800; }
+  .rec { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .rec div { background: var(--panel2); border-radius: 10px; padding: 8px 4px; }
+  .slot { display: grid; grid-template-columns: 38px 1fr auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .slot:last-child { border-bottom: 0; }
+  .slot.empty .name { color: var(--warn); }
+  .slot .ovr b { font-size: 16px; }
+  .res { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .res:last-child { border-bottom: 0; }
+  .wl { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-weight: 800; color: #111; }
+  .wl.W { background: var(--good); } .wl.L { background: var(--bad); }
+  .mode { display: flex; flex-direction: column; gap: 8px; }
+  .mode button.primary { padding: 12px; font-size: 15px; }
+  .soon { opacity: .55; }
+  .pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); }
+  .matchbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  #matchFrame { display: block; width: 100%; height: calc(100dvh - 50px); border: 0; background: #10131a; }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <div class="row spread">
-      <h1>Market</h1>
+      <h1 class="brand">OMM<span id="viewTitle">Team</span></h1>
       <div class="row">
         <select id="clubSel" aria-label="Your club"></select>
         <button id="newClub" title="Create a test club">+ Club</button>
@@ -93,13 +125,18 @@
       <div class="meter"><div class="lbl">Roster</div><div class="val" id="rosterVal">–</div><div class="bar"><i id="rosterBar" style="width:0"></i></div></div>
       <div class="meter"><div class="lbl">Payroll / cap</div><div class="val" id="capVal">–</div><div class="bar"><i id="capBar" style="width:0"></i></div></div>
     </div>
-    <div class="tabs">
-      <button id="tabFa" class="on">Free agents</button>
-      <button id="tabRoster">My roster</button>
-    </div>
   </header>
 
-  <div id="faView">
+  <div id="teamView" class="view">
+    <div class="pad">
+      <div class="card" id="clubCard"></div>
+      <div class="card"><div class="row spread"><h3>Starting five</h3><span class="sub">Tap a slot to change</span></div><div id="lineupList"></div></div>
+      <div class="card"><h3>Bench</h3><div id="benchList"></div></div>
+      <div class="card"><div class="row spread"><h3>Recent matches</h3><button id="teamPlay" class="primary">Play a match</button></div><div id="teamResults"></div></div>
+    </div>
+  </div>
+
+  <div id="faView" class="view" hidden>
     <div class="filters">
       <div class="chips" id="roleChips"></div>
       <input id="search" placeholder="Search name" autocomplete="off">
@@ -124,10 +161,33 @@
     <button class="more" id="more" hidden>Load more</button>
   </div>
 
-  <div id="rosterView" hidden>
-    <ul class="list" id="rosterList"></ul>
+  <div id="matchView" class="view" hidden>
+    <div class="pad" id="lobby">
+      <div class="card mode">
+        <div class="row spread"><h3>Exhibition vs CPU</h3><span class="pill">Available</span></div>
+        <div class="sub">Your starting five against a CPU side built from players near your level. Draft, set tactics, then watch it play out with three coaching calls.</div>
+        <div id="readyNote" class="note sub"></div>
+        <button class="primary" id="playCpu">Play vs CPU</button>
+      </div>
+      <div class="card mode soon">
+        <div class="row spread"><h3>Online vs other managers</h3><span class="pill">Coming soon</span></div>
+        <div class="sub">Ranked and friendly matches against other players' clubs.</div>
+        <button disabled>Find an opponent</button>
+      </div>
+      <div class="card"><h3>Results</h3><div id="matchResults"></div></div>
+    </div>
+    <div id="arena" hidden>
+      <div class="matchbar"><button id="leaveMatch">← Leave</button><b id="arenaTitle"></b><span class="sub" id="arenaNote"></span></div>
+      <iframe id="matchFrame" title="Match"></iframe>
+    </div>
   </div>
 </div>
+
+<nav class="tabbar" id="tabbar">
+  <button data-view="team" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Team</button>
+  <button data-view="fa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg>Free agents</button>
+  <button data-view="match"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg>Match</button>
+</nav>
 
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -184,7 +244,7 @@ function renderClub() {
     $('capBar').style.width = Math.min(100, capPct) + '%';
     $('capBar').style.background = capPct > 90 ? 'var(--warn)' : 'var(--accent)';
   }
-  renderRoster();
+  renderTeam(); loadResults();
 }
 $('clubSel').onchange = e => selectClub(e.target.value).then(() => $('fitsCap').checked && reload());
 $('newClub').onclick = async () => {
@@ -251,21 +311,133 @@ for (const id of ['search', 'minOvr', 'maxAge', 'maxWage', 'minPot']) $(id).onin
 for (const id of ['sort', 'champ', 'fitsCap']) $(id).onchange = reload;
 $('faList').onclick = e => { const li = e.target.closest('li.p'); if (li) openPlayer(li.dataset.id); };
 
-// ---------- roster ----------
-function renderRoster() {
+// ---------- team ----------
+const roleBadge = r => `<div class="role r-${r}">${r.slice(0, 3).toUpperCase()}</div>`;
+const starters = () => new Set((state.club?.lineup || []).filter(Boolean));
+function renderTeam() {
   const c = state.club;
-  $('rosterList').innerHTML = !c ? '<li class="empty">Create a club with “+ Club” to start signing.</li>'
-    : c.roster.length ? c.roster.map(p => rowHtml(p, { contract: true })).join('')
-    : '<li class="empty">No players yet. Sign some free agents.</li>';
+  if (!c) {
+    $('clubCard').innerHTML = '<h3>No club yet</h3><div class="sub">Tap “+ Club” to create a test club, then sign five players, one per role.</div>';
+    $('lineupList').innerHTML = ''; $('benchList').innerHTML = ''; $('teamResults').innerHTML = ''; renderLobby(); return;
+  }
+  const filled = c.lineup.filter(Boolean).length;
+  const avg = filled ? Math.round(c.roster.filter(p => starters().has(p.id)).reduce((a, p) => a + p.ovr, 0) / filled) : 0;
+  $('clubCard').innerHTML = `<div class="row spread"><div><div class="sub">Your club</div><div class="big">${esc(c.name)}</div></div></div>
+    <div class="rec" style="margin-top:10px"><div><div class="big">${c.wins}-${c.losses}</div><div class="sub">Record</div></div>
+    <div><div class="big">${avg || '–'}</div><div class="sub">Starters OVR</div></div>
+    <div><div class="big">${filled}/5</div><div class="sub">Starters</div></div></div>`;
+  $('lineupList').innerHTML = ROLES.map((r, i) => {
+    const p = c.roster.find(x => x.id === c.lineup[i]);
+    const options = c.roster.filter(x => x.role === r).length;
+    return p ? `<div class="slot" data-role="${r}" data-id="${p.id}">${roleBadge(r)}<div><div class="name">${esc(p.handle)}</div><div class="sub">${esc(p.archetype)} · age ${p.age}${options > 1 ? ` · ${options - 1} on bench` : ''}</div></div><div class="ovr"><b>${p.ovr}</b><span>OVR</span></div></div>`
+      : `<div class="slot empty" data-role="${r}">${roleBadge(r)}<div><div class="name">No ${r}</div><div class="sub">Tap to find a ${r} in free agency</div></div><div></div></div>`;
+  }).join('');
+  const bench = c.roster.filter(p => !starters().has(p.id));
+  $('benchList').innerHTML = bench.length ? `<ul class="list" style="padding:0">${bench.map(p => rowHtml(p, { contract: true })).join('')}</ul>`
+    : `<div class="sub">No subs. Roster ${c.roster.length}/${c.rosterLimit}.</div>`;
+  renderLobby();
 }
-$('rosterList').onclick = e => { const li = e.target.closest('li.p'); if (li) openPlayer(li.dataset.id); };
+$('lineupList').onclick = e => {
+  const s = e.target.closest('.slot'); if (!s) return;
+  if (!s.dataset.id) { goFreeAgents(s.dataset.role); return; }
+  const others = state.club.roster.filter(p => p.role === s.dataset.role);
+  if (others.length > 1) openSlotPicker(s.dataset.role); else openPlayer(s.dataset.id);
+};
+$('benchList').onclick = e => { const li = e.target.closest('li.p'); if (li) openPlayer(li.dataset.id); };
+$('teamPlay').onclick = () => setView('match');
+
+function openSlotPicker(role) {
+  const c = state.club, cur = c.lineup[ROLES.indexOf(role)];
+  $('sheet').innerHTML = `<h2>Starting ${role}</h2><div class="sub">Pick who starts. The rest sit on the bench.</div>
+    <ul class="list" style="padding:8px 0 0" id="pickList">${c.roster.filter(p => p.role === role).map(p => rowHtml(p, { contract: true }).replace('<li class="p"', `<li class="p" style="${p.id === cur ? 'background:var(--panel2);border-radius:10px' : ''}"`)).join('')}</ul>
+    <div class="sub" style="margin-top:8px">Highlighted: current starter. Long list? Release players from their card.</div>`;
+  $('pickList').onclick = async e => { const li = e.target.closest('li.p'); if (li) { await makeStarter(li.dataset.id); closeSheet(); } };
+  $('scrim').classList.add('open'); $('sheet').classList.add('open');
+}
+async function makeStarter(id) {
+  const c = state.club, p = c.roster.find(x => x.id === id); if (!p) return;
+  const ids = ROLES.map((r, i) => r === p.role ? id : c.lineup[i]).filter(Boolean);
+  try { state.club = await api(`/clubs/${c.id}/lineup`, { method: 'PUT', body: JSON.stringify({ playerIds: ids }) }); renderClub(); toast(`${p.handle} starts at ${p.role}.`, 'good'); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+
+async function loadResults() {
+  const c = state.club;
+  const list = c ? await api(`/clubs/${c.id}/matches?limit=8`) : [];
+  const html = list.length ? list.map(m => `<div class="res"><div class="wl ${m.result}">${m.result}</div>
+      <div><div class="name">vs ${esc(m.opponent)}</div><div class="sub">${new Date(m.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
+      <div class="sub">${m.kills}-${m.oppKills} kills · ${Math.floor(m.durationS / 60)}:${String(m.durationS % 60).padStart(2, '0')}</div></div>`).join('')
+    : '<div class="sub">No matches yet.</div>';
+  $('teamResults').innerHTML = html; $('matchResults').innerHTML = html;
+}
+
+// ---------- match ----------
+function renderLobby() {
+  const c = state.club;
+  const missing = c ? ROLES.filter((r, i) => !c.lineup[i]) : ROLES;
+  $('playCpu').disabled = !c || missing.length > 0;
+  $('readyNote').className = 'note sub' + (missing.length ? ' bad' : '');
+  $('readyNote').innerHTML = !c ? 'Create a club first.'
+    : missing.length ? `You need a starter for every role. Missing: ${missing.map(r => `<a href="#" data-role="${r}" style="color:inherit">${r}</a>`).join(', ')}.`
+    : `Ready: ${ROLES.map((r, i) => esc(c.roster.find(p => p.id === c.lineup[i]).handle)).join(', ')}.`;
+}
+$('readyNote').onclick = e => { const a = e.target.closest('a[data-role]'); if (a) { e.preventDefault(); goFreeAgents(a.dataset.role); } };
+
+$('playCpu').onclick = async () => {
+  $('playCpu').disabled = true;
+  try {
+    const m = await api(`/clubs/${state.club.id}/matches`, { method: 'POST', body: JSON.stringify({ mode: 'cpu' }) });
+    openArena(m);
+  } catch (e) { toast(e.message, 'bad'); renderLobby(); }
+};
+function openArena(m) {
+  state.match = m; state.reported = false;
+  // The match page reads this from its parent (same origin) before its own scripts start.
+  window.OMM_MATCH = Object.assign({}, m, { onResult: r => reportResult(m, r), onAgain: closeArena });
+  $('arenaTitle').textContent = `${m.home.name} vs ${m.away.name}`;
+  $('arenaNote').textContent = '';
+  $('lobby').hidden = true; $('arena').hidden = false;
+  document.querySelector('.app').classList.add('wide');
+  $('tabbar').hidden = true; document.querySelector('header').hidden = true;
+  $('matchFrame').src = 'match.html?m=' + m.id;
+}
+function closeArena() {
+  $('matchFrame').src = 'about:blank'; window.OMM_MATCH = null; state.match = null;
+  $('lobby').hidden = false; $('arena').hidden = true;
+  document.querySelector('.app').classList.remove('wide');
+  $('tabbar').hidden = false; document.querySelector('header').hidden = false;
+  renderLobby();
+}
+$('leaveMatch').onclick = () => {
+  if (state.match && !state.reported && !confirm('Leave this match? It won’t count.')) return;
+  closeArena();
+};
+async function reportResult(m, r) {
+  if (state.reported) return; state.reported = true;
+  const body = { winner: r.winner, homeKills: r.kills[0], awayKills: r.kills[1], homeTowers: r.towers[0], awayTowers: r.towers[1], durationS: r.durationS };
+  try {
+    const s = await api(`/clubs/${m.home.clubId}/matches/${m.id}/result`, { method: 'POST', body: JSON.stringify(body) });
+    $('arenaNote').textContent = s.result === 'W' ? 'Win recorded' : 'Loss recorded';
+    await selectClub(m.home.clubId);
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+// ---------- navigation ----------
+const TITLES = { team: 'Team', fa: 'Free agents', match: 'Match' };
 function setView(v) {
   state.view = v;
-  $('faView').hidden = v !== 'fa'; $('rosterView').hidden = v !== 'roster';
-  $('tabFa').classList.toggle('on', v === 'fa'); $('tabRoster').classList.toggle('on', v === 'roster');
+  for (const [k, id] of [['team', 'teamView'], ['fa', 'faView'], ['match', 'matchView']]) $(id).hidden = k !== v;
+  for (const b of $('tabbar').children) b.classList.toggle('on', b.dataset.view === v);
+  $('viewTitle').textContent = TITLES[v];
+  localStorage.setItem('omm.view', v);
+  window.scrollTo(0, 0);
 }
-$('tabFa').onclick = () => setView('fa');
-$('tabRoster').onclick = () => setView('roster');
+$('tabbar').onclick = e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); };
+function goFreeAgents(role) {
+  state.role = role || '';
+  [...$('roleChips').children].forEach(c => c.classList.toggle('on', c.dataset.role === state.role));
+  setView('fa'); loadChampions(); reload();
+}
 
 // ---------- player sheet ----------
 async function openPlayer(id) {
@@ -337,6 +509,7 @@ async function release() {
 }
 
 // ---------- boot ----------
+setView(['team', 'fa', 'match'].includes(localStorage.getItem('omm.view')) ? localStorage.getItem('omm.view') : 'team');
 (async () => {
   try {
     state.rules = await api('/rules');

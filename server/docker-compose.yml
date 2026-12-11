@@ -12,7 +12,8 @@ services:
       - ../tools/player-gen/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ../tools/player-gen/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
       - ./db/001_market.sql:/docker-entrypoint-initdb.d/03-market.sql:ro
-      - ./db/test-db.sh:/docker-entrypoint-initdb.d/04-test-db.sh:ro
+      - ./db/002_matches.sql:/docker-entrypoint-initdb.d/04-matches.sql:ro
+      - ./db/test-db.sh:/docker-entrypoint-initdb.d/05-test-db.sh:ro
       - omm-pg:/var/lib/postgresql/data
 volumes:
   omm-pg:

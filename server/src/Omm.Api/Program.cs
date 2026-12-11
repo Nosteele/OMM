@@ -8,6 +8,7 @@ var connString = builder.Configuration.GetConnectionString("Omm")
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connString));
 builder.Services.Configure<MarketRules>(builder.Configuration.GetSection("Market"));
 builder.Services.AddSingleton<Market>();
+builder.Services.AddSingleton<Matches>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 
 var app = builder.Build();
@@ -50,6 +51,31 @@ api.MapPost("/clubs/{id:guid}/releases", async (Guid id, ReleaseRequest body, Ma
 {
     var r = await m.Release(id, body.PlayerId);
     return r.Error is null ? Results.Ok(r.Club) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
+});
+
+api.MapPut("/clubs/{id:guid}/lineup", async (Guid id, LineupRequest body, Market m) =>
+{
+    var r = await m.SetLineup(id, body.PlayerIds);
+    return r.Error is null ? Results.Ok(r.Club) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
+});
+
+// Matches. 'cpu' now; 'pvp' answers 501 until online play exists.
+api.MapPost("/clubs/{id:guid}/matches", async (Guid id, NewMatch body, Matches m) =>
+{
+    var r = await m.Create(id, body.Mode);
+    return r.Error is null ? Results.Created($"/api/matches/{r.Value!.Id}", r.Value)
+        : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
+});
+
+api.MapGet("/clubs/{id:guid}/matches", async (Guid id, int? limit, Matches m) => Results.Ok(await m.History(id, limit ?? 10)));
+
+api.MapGet("/matches/{id:guid}", async (Guid id, Matches m) =>
+    await m.Get(id) is { } x ? Results.Ok(x) : Results.NotFound());
+
+api.MapPost("/clubs/{id:guid}/matches/{matchId:guid}/result", async (Guid id, Guid matchId, MatchReport body, Matches m) =>
+{
+    var r = await m.Report(id, matchId, body);
+    return r.Error is null ? Results.Ok(r.Value) : Results.Json(new { error = r.Error, message = r.Message }, statusCode: r.Status);
 });
 
 app.Run();
