@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMM champion animations</title>
+<meta name="claude:search" content="A review sheet of pixel-art MOBA champion animations. Each of ten champions loops two basic attacks and its signature ability against a target dummy, using the same animation code as the match, with replay buttons and slow motion. Like a fighting-game move list or an animation dailies reel.">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Work+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#17122b;--panel:#221a3d;--ink:#efe9ff;--dim:#b7aed6;--gold:#ffcf5a;--teal:#46c2b0;--line:#3a2f63}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Pixelify Sans",monospace;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,6vw,48px);color:var(--gold)}
+h2{font-size:24px}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 20px 48px}
+.lede{color:var(--dim);max-width:70ch;margin:8px 0 16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+button{font:600 15px "Work Sans",sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:2px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);color:#1b1436;border-color:var(--gold)}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:18px}
+.card{background:var(--panel);border:4px solid #0e0a1c;border-radius:6px;overflow:hidden}
+.card canvas{width:100%;height:auto;aspect-ratio:400/150;image-rendering:pixelated;display:block;border-bottom:4px solid #0e0a1c}
+.body{padding:12px 16px 16px;display:grid;gap:8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.top .btns{display:flex;gap:6px;flex-wrap:wrap}
+.top .btns button{min-height:40px;font-size:14px}
+.cls{color:var(--teal);font-size:14px}
+p{margin:0;font-size:15px;color:var(--dim)}
+p b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>Champion animations</h1>
+ <p class="lede">Every champion loops two basic attacks and then its ability against a target dummy. Each stage runs the same animation code as the match, at the same scale. Use the buttons on a card to replay one move.</p>
+ <div class="bar"><button id="slow" aria-pressed="false">Slow motion (¼ speed)</button></div>
+ <div class="grid" id="grid"></div>
+</div>
+<script>
+/*SPR*/
+</script>
+<script>
+/*ANIM*/
+</script>
+<script>
+{
+const TEAM = ['#3a9cff', '#ff5b3d'];
+const NOTES = {
+  harpa: ['Harpoon bolt with recoil, smoke and a reload.', 'Tether Line: a roped harpoon pins the target, then reels back.'],
+  tollgate: ['Maul smash: wind-up, lunge, dust and a cracked floor.', 'Drop the Portcullis: an iron gate slams down with a shockwave. He gets a steel shimmer and taunted enemies show a red "!".'],
+  ferra: ['Oar sweep with a water arc and a splash.', 'Undertow: she rides a wake into the target, the water bursts on impact, and she heals.'],
+  mothwick: ['Twin-blade X slash and moth dust.', 'Snuff: a dust trail to the target, a big X slash, and their flame flares and is snuffed out.'],
+  burrowgast: ['Drill gauntlet sparks.', 'Tunnel Up: he goes underground, dirt mounds race to the target, the ground erupts and stun stars circle.'],
+  inkwell: ['Lobbed ink blob that splats.', 'Blot: a big ink lob and splash, leaving a bubbling ink pool in place of the plain field circle.'],
+  orrery: ['A small planet (red, blue or green) orbited by a spark.', 'Conjunction: three planets converge from the sky and burst over the whole blast.'],
+  cogsley: ['Twin brass bullets with muzzle flashes and ejected shells.', 'Overwind: the key spins, steam vents, and he glows hot while firing twice as fast.'],
+  pell: ['A bee that zigzags to the target.', 'Honey Swarm: bees spiral out from the lantern and allies in range sparkle as they heal.'],
+  galefinch: ['A wind-gust crescent with trailing streaks.', 'Updraft: a mini kite flies to the ally and wind spirals around them as the shield lands.'],
+};
+const RANGED = { harpa: 1, inkwell: 1, orrery: 1, cogsley: 1, pell: 1, galefinch: 1 };
+const ALLY_CAST = { pell: 1, galefinch: 1 };
+const LOOP = [{ k: 'atk', t: 0.3 }, { k: 'atk', t: 1.1 }, { k: 'cast', t: 2.0 }], LEN = 4.4;
+let slow = false, clock = 0, last = performance.now();
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const bg = document.createElement('canvas'); bg.width = 200; bg.height = 75;
+{ const b = bg.getContext('2d'), id = b.createImageData(200, 75), d = id.data; const G = [[54, 95, 53], [56, 98, 54], [52, 92, 51], [58, 101, 56]], DI = [[110, 90, 60], [118, 98, 63], [102, 83, 58], [125, 104, 69]];
+  for (let y = 0; y < 75; y++) for (let x = 0; x < 200; x++) { const n = hash(x, y); let c = (y > 46 && y < 70) ? DI[(n * 4) | 0] : G[(n * 4) | 0]; if (y === 46 || y === 70) c = [75, 63, 44]; const i = (y * 200 + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; } b.putImageData(id, 0, 0); }
+const ids = OMM_IDS;
+document.getElementById('grid').innerHTML = ids.map(id => `<article class="card"><canvas width="400" height="150" data-id="${id}" aria-label="${id} animation"></canvas>
+ <div class="body"><div class="top"><h2>${id[0].toUpperCase() + id.slice(1)} <span class="cls">${RANGED[id] ? 'ranged' : 'melee'}</span></h2>
+ <div class="btns"><button data-play="atk" data-id="${id}">Attack</button><button data-play="cast" data-id="${id}">Ability</button><button data-play="loop" data-id="${id}" aria-pressed="true">Loop</button></div></div>
+ <p><b>Attack:</b> ${NOTES[id][0]}</p><p><b>Ability:</b> ${NOTES[id][1]}</p></div></article>`).join('');
+const stages = ids.map(id => {
+  const cv = document.querySelector(`canvas[data-id="${id}"]`), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  const home = { x: 130, y: 112 }, foeX = RANGED[id] ? 330 : 196;
+  const me = { uid: 1, team: 0, def: { id }, stunT: 0, tauntT: 0, rapidT: 0 };
+  const foe = { uid: 2, team: 1, def: { id: id === 'tollgate' ? 'mothwick' : 'tollgate' }, stunT: 0, tauntT: 0, tauntBy: null };
+  const ally = { uid: 3, team: 0, def: { id: id === 'harpa' ? 'cogsley' : 'harpa' } };
+  return { id, cv, g, home, foeX, me, foe, ally, loop: true, events: [] };
+});
+function frame(st, t) {
+  const { g, id, me, foe, ally, home } = st, A = ANIM.get(id);
+  if (st.loop) { const base = Math.floor(t / LEN) * LEN; st.events = []; for (const b of [base - LEN, base]) for (const e of LOOP) st.events.push({ k: e.k, t: b + e.t }); }
+  const foeP = { x: st.foeX, y: home.y }, allyP = { x: 52, y: home.y };
+  let meP = { x: home.x, y: home.y };
+  const fx = [];
+  me.rapidT = 0; foe.stunT = 0; foe.tauntT = 0; foe.tauntBy = null;
+  const castTarget = ALLY_CAST[id] ? 3 : (id === 'tollgate' || id === 'cogsley' || id === 'pell' ? null : 2);
+  for (const e of st.events) {
+    const age = t - e.t; if (age < 0) continue;
+    if (e.k === 'atk' && age < A.life.atk) fx.push({ k: 'atk', src: 1, tgt: 2, x: home.x, y: home.y, tx: foeP.x, ty: foeP.y, t: e.t, ranged: !!RANGED[id] });
+    if (e.k === 'cast') {
+      const dash = id === 'ferra' || id === 'mothwick' || id === 'burrowgast';
+      if (dash && age < 1.6) meP = { x: age < 1.2 ? foeP.x - 30 : foeP.x - 30 + (home.x - foeP.x + 30) * Math.min(1, (age - 1.2) / 0.4), y: home.y };
+      if (id === 'tollgate' && age >= 0.35 && age < 1.75) { foe.tauntT = 1; foe.tauntBy = me; }
+      if (id === 'burrowgast' && age >= 0.3 && age < 1.3) foe.stunT = 1;
+      if (id === 'cogsley' && age < 4) me.rapidT = 1;
+      if (age < A.life.cast) {
+        const tgtP = castTarget === 3 ? allyP : castTarget === 2 ? foeP : (id === 'tollgate' || id === 'cogsley' || id === 'pell' ? home : foeP);
+        fx.push({ k: 'cast', id, src: 1, tgt: castTarget, sx: home.x, sy: home.y, x: tgtP.x, y: tgtP.y, t: e.t, r: id === 'pell' ? 230 : id === 'tollgate' ? 110 : id === 'inkwell' ? 100 : id === 'orrery' ? 95 : 22, label: { harpa: 'Tether Line', tollgate: 'Drop the Portcullis', ferra: 'Undertow', mothwick: 'Snuff', burrowgast: 'Tunnel Up', inkwell: 'Blot', orrery: 'Conjunction', cogsley: 'Overwind', pell: 'Honey Swarm', galefinch: 'Updraft' }[id] });
+      }
+    }
+  }
+  g.drawImage(bg, 0, 0, 400, 150);
+  // Inkwell's pool lasts 4s after Blot.
+  if (id === 'inkwell') for (const e of st.events) { const age = t - e.t; if (e.k === 'cast' && age >= 0.3 && age < 4.3) A.field(g, { x: foeP.x, y: foeP.y + 10, r: 70 }, t); }
+  const acts = {}, flash = new Set();
+  for (const f of fx) { const age = t - f.t; if (acts[f.k] == null || age < acts[f.k]) acts[f.k] = age; if (f.tgt != null && ANIM.flash(id, f, age)) flash.add(f.tgt); }
+  const units = [[ally, allyP, 0], [me, meP, 0], [foe, foeP, 1]];
+  const pos = new Map(), byUid = new Map(units.map(([u]) => [u.uid, u]));
+  for (const [u, p, fl] of units) {
+    let x = p.x, y = p.y, pose = null;
+    if (u === me && (acts.atk != null || acts.cast != null)) { pose = A.pose(acts.atk ?? null, acts.cast ?? null); const o = ANIM.offset(pose, fl); x += o.dx; y += o.dy; }
+    pos.set(u.uid, { x, y, fl });
+    g.fillStyle = '#0d1118aa'; g.beginPath(); g.ellipse(p.x, p.y + 16, 24, 9, 0, 0, 7); g.fill();
+    g.strokeStyle = TEAM[u.team]; g.lineWidth = 4; g.beginPath(); g.ellipse(p.x, p.y + 16, 22, 8, 0, 0, 7); g.stroke();
+    if ((u.stunT > 0) || (u === foe && id === 'harpa' && fx.some(f => f.k === 'cast' && t - f.t > 0.3 && t - f.t < 1.3))) { g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y + 16, 30, 12, 0, 0, 7); g.stroke(); }
+    const fr = Math.floor(t * 2.5 + u.uid * 0.37) & 1;
+    let cv = (u === me && ANIM.sprite(id, fl, pose)) || SPR.champ(u.def.id).f[fl][fr];
+    if (u === me) ANIM.aura(g, id, acts.cast, me, cv, x, y);
+    if (flash.has(u.uid)) cv = ANIM.white(cv);
+    g.drawImage(cv, Math.round(x - 32), Math.round(y + 22 - 64), 64, 64);
+  }
+  for (const f of fx) A.draw(g, f, t - f.t, pos.get(1), f.tgt != null ? pos.get(f.tgt) : null, { byUid, pos });
+}
+function tick() {
+  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt * (slow ? 0.25 : 1);
+  for (const st of stages) frame(st, clock);
+  requestAnimationFrame(tick);
+}
+document.getElementById('grid').addEventListener('click', e => {
+  const b = e.target.closest('button[data-play]'); if (!b) return;
+  const st = stages.find(s => s.id === b.dataset.id), k = b.dataset.play;
+  st.loop = k === 'loop'; if (!st.loop) st.events = [{ k, t: clock + 0.1 }];
+  for (const x of b.parentNode.querySelectorAll('button[data-play="loop"]')) x.setAttribute('aria-pressed', st.loop);
+});
+const sb = document.getElementById('slow'); sb.onclick = () => { slow = !slow; sb.setAttribute('aria-pressed', slow); };
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { slow = true; sb.setAttribute('aria-pressed', true); }
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
