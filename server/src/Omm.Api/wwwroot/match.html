@@ -83,6 +83,7 @@ button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);borde
 .pc .pn{display:block;font:700 14px "Chakra Petch";text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc .cn{display:block;font-size:11px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc .cn .st{color:var(--gold)}
+.rolef{display:flex;gap:4px;margin-bottom:6px}.rolef button{flex:1 1 0;min-height:32px;padding:0 4px;border-radius:3px;font:600 11px "Chakra Petch";letter-spacing:.06em;text-transform:uppercase;background:#0b0e14}.rolef button.on{background:var(--ink);color:var(--bg)}
 .pc.live{border-color:var(--gold);animation:bcGlow 1.2s steps(2) infinite}
 .pc.hov img{opacity:.5}.pc.hov .cn{color:var(--gold)}
 .pc.lock{animation:bcLock .5s steps(4)}
@@ -106,9 +107,20 @@ button.pl.picked{background:color-mix(in srgb,var(--gold) 18%,transparent);borde
 @keyframes bcGlow{50%{box-shadow:0 0 0 2px var(--gold) inset,0 0 12px color-mix(in srgb,var(--gold) 40%,transparent)}}
 @keyframes bcBlink{50%{opacity:.55}}
 @keyframes bcLock{0%{filter:brightness(2.4)}100%{filter:none}}
-@media(min-width:600px){#s-draft{--bw:180px}.pc{height:96px}.pc img{width:84px;height:84px;top:0}.pc .pn{font-size:17px}.pc .cn{font-size:12px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bc-tm{font-size:20px;padding:10px 14px}.bc-tm .ab{width:42px;height:42px;font-size:15px}.bc-clk .timer{font-size:34px}}
 @media(min-width:1000px){#s-draft{--bw:240px}.bc-col{grid-row:1/3}.bc .mid{grid-column:2;grid-row:1}.bc .detail{grid-column:2;grid-row:2;position:static;margin-top:0;box-shadow:none;align-self:start}.grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.card{padding:8px 6px 10px}.card img,.card svg{width:88px;height:88px}.card .nm{font-size:14px}.pc{height:104px}}
-@media(max-width:520px){.detail{grid-template-columns:44px minmax(0,1fr)}.detail img,.detail svg{width:44px;height:44px}.detail button{grid-column:1/-1}}
+@media(max-width:999px){
+.bc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+#picks0{grid-column:1;grid-row:1}#picks1{grid-column:2;grid-row:1}.bc .mid{grid-column:1/-1;grid-row:2}.bc .detail{grid-column:1/-1;grid-row:3}
+.bc-col{gap:4px}.pc{height:58px}.pc img{width:56px;height:56px;top:-1px;right:-2px}.bc-col.r .pc img{left:-2px}
+.pc .tx{top:0;padding:6px 56px 4px 8px;background:none}.bc-col.r .pc .tx{padding:6px 8px 4px 56px}
+.pc .pn{font-size:15px}.pc .art{opacity:.45}
+.grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.card{padding:3px 2px 4px}.card .cl{display:none}.card img,.card svg{width:100%;max-width:56px;height:auto;aspect-ratio:1}
+.bc-top .bc-tm{padding:6px 8px}.bc-tm .ab{width:30px;height:30px;font-size:12px}.bc-clk{padding:2px 10px}.bc-clk .timer{font-size:24px}
+.seq{margin:6px 0}.seq i{height:16px}.bc-call{padding:4px;margin-bottom:6px}
+.detail{grid-template-columns:44px minmax(0,1fr);padding:8px;gap:4px 10px;margin-top:6px;font-size:12px;line-height:1.35}.detail img,.detail svg{width:44px;height:44px}.detail h3{font-size:15px}.detail button{grid-column:1/-1;min-height:42px}
+.bc-foot{margin-top:6px}.bc-foot button{min-height:36px;font-size:13px}
+}
+@media(min-width:600px) and (max-width:999px){.pc{height:76px}.pc img{width:72px;height:72px;top:1px}.pc .tx{padding-right:76px}.bc-col.r .pc .tx{padding-left:76px}.pc .pn{font-size:18px}.bc-tm{font-size:18px}.bc-tm .nm{font-size:inherit}}
 /* tactics */
 .lineups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
@@ -193,7 +205,7 @@ th{color:var(--mute);font-weight:500}
   <div class="bc-call" id="turnText" aria-live="polite"></div>
   <div class="bc">
     <div class="bc-col" id="picks0"></div>
-    <div class="mid"><div class="grid" id="grid"></div></div>
+    <div class="mid"><div class="rolef" id="roleF" role="group" aria-label="Filter champions by role"></div><div class="grid" id="grid"></div></div>
     <div class="bc-col r" id="picks1"></div>
     <div class="detail" id="detail"></div>
   </div>
@@ -1620,11 +1632,11 @@ function renderSetup() {
 // Broadcast-style champ select: each club's five players sit in role order down its side, with the
 // champion the lineup solver would give them. The active pick slot glows and previews the hovered champion.
 const TURN_S = 30, AI_HOVER = 0.5, AI_LOCK = 1.7;
-let aiPick = null, flash = null;
+let aiPick = null, flash = null, roleF = 'All';
 const abbr = n => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w.map(x => x[0]).join('').slice(0, 3) : w[0].slice(0, 3)).toUpperCase(); };
 const champImg = (c, cls = '') => SPR.has(c.id) ? `<img class="${cls}" src="${SPR.champ(c.id).url}" alt="" style="--bgc:${c.color}55">` : glyph(c);
 function startDraft() {
-  draft = OMM.newDraft(); sel = null; aiPick = null; flash = null; turnStart = performance.now();
+  draft = OMM.newDraft(); sel = null; aiPick = null; flash = null; roleF = 'All'; turnStart = performance.now();
   show('s-draft'); renderDraft();
   clearInterval(draftTimer); draftTimer = setInterval(draftTick, 200);
 }
@@ -1674,6 +1686,7 @@ function renderDraft() {
   $('autoDraft').disabled = done;
   const sug = !done && myTurn() ? suggestion() : null;
   const hover = [team === 0 ? (sel || sug) : null, team === 1 ? aiPick : null];
+  const by = {}; for (const t of [0, 1]) for (const id of draft.picks[t]) by[id] = t;
   for (const t of [0, 1]) {
     const S = slots(t, hover[t] && OMM.available(draft).some(a => a.id === hover[t]) ? hover[t] : null);
     // Glow the slot the hovered champion lands in, or every open slot while nothing is hovered.
@@ -1689,8 +1702,8 @@ function renderDraft() {
     }).join('');
   }
   flash = null;
-  const by = {}; for (const t of [0, 1]) for (const id of draft.picks[t]) by[id] = t;
-  $('grid').innerHTML = CHAMPS.map(c => {
+  $('roleF').innerHTML = ['All', ...OMM.ROLES].map(r => `<button class="${roleF === r ? 'on' : ''}" data-r="${r}" aria-pressed="${roleF === r}" aria-label="${r}">${{ Jungle: 'Jgl', Support: 'Sup' }[r] || r}</button>`).join('');
+  $('grid').innerHTML = CHAMPS.filter(c => roleF === 'All' || c.roles.includes(roleF)).map(c => {
     const fans = rosters[0].filter(p => p.mastery.includes(c.id)).map(p => p.name);
     return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
       ${c.id === sug ? '<span class="sug">PLAN</span>' : ''}${fans.length ? `<span class="star" title="${esc(fans.join(', '))}">★</span>` : ''}${champImg(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls}</span></button>`;
@@ -1719,6 +1732,7 @@ $('grid').addEventListener('click', e => {
   if (sel === b.dataset.id && myTurn()) { lock(sel); return; }
   sel = b.dataset.id; renderDraft();
 });
+$('roleF').onclick = e => { const b = e.target.closest('button'); if (!b) return; roleF = b.dataset.r; renderDraft(); };
 $('autoDraft').onclick = () => {
   while (draft.step < OMM.DRAFT_ORDER.length) { const t = OMM.DRAFT_ORDER[draft.step][1]; OMM.applyDraft(draft, t === 0 ? suggestion() : OMM.aiChoice(draft, 1, rosters, rng)); }
   aiPick = null; clearInterval(draftTimer); renderDraft(); setTimeout(startTactics, 500);

@@ -55,11 +55,11 @@ function renderSetup() {
 // Broadcast-style champ select: each club's five players sit in role order down its side, with the
 // champion the lineup solver would give them. The active pick slot glows and previews the hovered champion.
 const TURN_S = 30, AI_HOVER = 0.5, AI_LOCK = 1.7;
-let aiPick = null, flash = null;
+let aiPick = null, flash = null, roleF = 'All';
 const abbr = n => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w.map(x => x[0]).join('').slice(0, 3) : w[0].slice(0, 3)).toUpperCase(); };
 const champImg = (c, cls = '') => SPR.has(c.id) ? `<img class="${cls}" src="${SPR.champ(c.id).url}" alt="" style="--bgc:${c.color}55">` : glyph(c);
 function startDraft() {
-  draft = OMM.newDraft(); sel = null; aiPick = null; flash = null; turnStart = performance.now();
+  draft = OMM.newDraft(); sel = null; aiPick = null; flash = null; roleF = 'All'; turnStart = performance.now();
   show('s-draft'); renderDraft();
   clearInterval(draftTimer); draftTimer = setInterval(draftTick, 200);
 }
@@ -109,6 +109,7 @@ function renderDraft() {
   $('autoDraft').disabled = done;
   const sug = !done && myTurn() ? suggestion() : null;
   const hover = [team === 0 ? (sel || sug) : null, team === 1 ? aiPick : null];
+  const by = {}; for (const t of [0, 1]) for (const id of draft.picks[t]) by[id] = t;
   for (const t of [0, 1]) {
     const S = slots(t, hover[t] && OMM.available(draft).some(a => a.id === hover[t]) ? hover[t] : null);
     // Glow the slot the hovered champion lands in, or every open slot while nothing is hovered.
@@ -124,8 +125,8 @@ function renderDraft() {
     }).join('');
   }
   flash = null;
-  const by = {}; for (const t of [0, 1]) for (const id of draft.picks[t]) by[id] = t;
-  $('grid').innerHTML = CHAMPS.map(c => {
+  $('roleF').innerHTML = ['All', ...OMM.ROLES].map(r => `<button class="${roleF === r ? 'on' : ''}" data-r="${r}" aria-pressed="${roleF === r}" aria-label="${r}">${{ Jungle: 'Jgl', Support: 'Sup' }[r] || r}</button>`).join('');
+  $('grid').innerHTML = CHAMPS.filter(c => roleF === 'All' || c.roles.includes(roleF)).map(c => {
     const fans = rosters[0].filter(p => p.mastery.includes(c.id)).map(p => p.name);
     return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
       ${c.id === sug ? '<span class="sug">PLAN</span>' : ''}${fans.length ? `<span class="star" title="${esc(fans.join(', '))}">★</span>` : ''}${champImg(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls}</span></button>`;
@@ -154,6 +155,7 @@ $('grid').addEventListener('click', e => {
   if (sel === b.dataset.id && myTurn()) { lock(sel); return; }
   sel = b.dataset.id; renderDraft();
 });
+$('roleF').onclick = e => { const b = e.target.closest('button'); if (!b) return; roleF = b.dataset.r; renderDraft(); };
 $('autoDraft').onclick = () => {
   while (draft.step < OMM.DRAFT_ORDER.length) { const t = OMM.DRAFT_ORDER[draft.step][1]; OMM.applyDraft(draft, t === 0 ? suggestion() : OMM.aiChoice(draft, 1, rosters, rng)); }
   aiPick = null; clearInterval(draftTimer); renderDraft(); setTimeout(startTactics, 500);
