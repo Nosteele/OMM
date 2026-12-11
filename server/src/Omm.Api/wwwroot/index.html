@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OMM</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f1218">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OMM">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <style>
   :root {
     --bg: #0f1218; --panel: #171c25; --panel2: #1f2531; --line: #2a3140; --text: #e8ecf3; --dim: #8b95a8;
@@ -95,6 +104,24 @@
   nav.tabbar button svg { width: 22px; height: 22px; }
   nav.tabbar button.on { color: var(--accent); font-weight: 600; }
   [hidden] { display: none !important; }
+  /* Phones: room for the notch/status bar (the home-screen app draws under it), no zoom-on-focus, no double-tap zoom. */
+  header { padding-top: calc(12px + env(safe-area-inset-top)); }
+  .toast { top: calc(16px + env(safe-area-inset-top)); }
+  .brand { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  header .row.spread > .row { flex: none; }
+  #clubSel { max-width: 46vw; }
+  @media (max-width: 420px) { #viewTitle { display: none; } }   /* the tab bar already says where you are */
+  #newClub { white-space: nowrap; }
+  .matchbar { padding-top: calc(8px + env(safe-area-inset-top)); }
+  #matchFrame { height: calc(100dvh - 50px - env(safe-area-inset-top)); }
+  body.phone #matchFrame { height: min(844px, calc(100dvh - 50px)); }
+  button, select, input, .chip, li.p, .slot, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  @media (hover: none) and (pointer: coarse) {
+    select, input, textarea { font-size: 16px; }   /* under 16px iOS Safari zooms the page when a box is tapped */
+    body { overscroll-behavior-y: none; }
+    nav.tabbar button { padding-top: 8px; padding-bottom: 8px; min-height: 52px; }
+  }
+  @media (display-mode: standalone) { body { -webkit-user-select: none; user-select: none; } input, textarea { -webkit-user-select: text; user-select: text; } }
   .pad { padding: 12px 14px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   .card h3 { margin: 0 0 8px; font-size: 15px; }
@@ -274,6 +301,7 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast"></div>
 
+<script src="/haptics.js"></script>
 <script src="/sprites.js"></script>
 <script src="portraits.js"></script>
 <script>

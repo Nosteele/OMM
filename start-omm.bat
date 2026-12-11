@@ -70,9 +70,16 @@ goto :wait
 :ready
 echo Database ready.
 REM Database migrations (server/db/*.sql) are applied by the API itself on startup and recorded in schema_migrations.
+echo.
+echo ==================================================================
+echo  Play on your phone ^(same Wi-Fi as this computer^): open the browser and go to
+for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in 'Dhcp','Manual' -and $_.IPAddress -notlike '169.*' -and $_.IPAddress -ne '127.0.0.1' } | Select-Object -First 1).IPAddress"`) do echo      http://%%i:5080
+echo  If Windows Firewall asks about dotnet, allow it on Private networks.
+echo ==================================================================
+echo.
 start "" cmd /c "timeout /t 8 /nobreak >nul & start http://localhost:5080"
 echo Starting the OMM API on http://localhost:5080 ^(Ctrl+C to stop^)...
-dotnet run --project src/Omm.Api
+dotnet run --project src/Omm.Api --urls "http://0.0.0.0:5080"
 pause
 exit /b 0
 

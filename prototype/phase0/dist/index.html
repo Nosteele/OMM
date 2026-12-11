@@ -107,6 +107,13 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .card .nm{font:700 11px "Chakra Petch";text-transform:uppercase;letter-spacing:-.03em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .cl{font-size:10px;color:var(--mute);line-height:1.2}
 .card.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset}
+.card.pend{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold) inset,0 0 14px #f0c04088;animation:pend 1.2s linear}
+@keyframes pend{from{transform:scale(.94)}to{transform:none}}
+.detail button.undo{position:relative;overflow:hidden;background:var(--panel);border:2px solid var(--gold);color:var(--gold);font-weight:700}
+.undo-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--gold);transform-origin:left;animation:undo 1.2s linear forwards}
+@keyframes undo{to{transform:scaleX(0)}}
+.card,.detail button,button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(hover:none) and (pointer:coarse){.card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
 .card.gone{opacity:.3;pointer-events:none}.card.gone img{filter:grayscale(1)}
 .card.gone.by0{border-color:var(--tide)}.card.gone.by1{border-color:var(--ember)}
 .card .sug{position:absolute;top:3px;left:3px;font:700 9px "Chakra Petch";letter-spacing:.08em;background:var(--gold);color:#221a00;border-radius:2px;padding:1px 4px}
@@ -3044,6 +3051,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const { CHAMP, CHAMPS, DT } = OMM;
+// Haptics. Android/Chrome: the Vibration API. iPhone Safari has no Vibration API, but since iOS 18 tapping the label of an
+// <input type="checkbox" switch> gives the system "tick", so a hidden one stands in. Only works inside a user tap.
+const buzz = (() => {
+  let lbl = null;
+  return kind => {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(kind === 'heavy' ? [20, 40, 30] : kind === 'light' ? 8 : 15); return; }
+      if (!lbl) {
+        lbl = document.createElement('label'); lbl.setAttribute('aria-hidden', 'true');
+        lbl.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+        const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1;
+        lbl.appendChild(i); document.body.appendChild(lbl);
+      }
+      lbl.click(); if (kind === 'heavy') setTimeout(() => lbl.click(), 90);
+    } catch (e) {}
+  };
+})();
+// Phones (no hover, coarse pointer): one tap locks a champion in, with a short undo window; press and hold to inspect.
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+const UNDO_MS = 1200;
+let pending = null; // { id, timer } while a tapped pick waits out its undo window
 const SIM_RATE = 1.6; // sim seconds per real second at 1x
 const TEAM_COL = ['#3a9cff', '#ff5b3d'];
 // Player face (portraits.js), in the team's kit. Inline styles so draft-card rules for champion art don't apply.
@@ -3104,6 +3132,7 @@ let aiPick = null, flash = null, roleF = 'All';
 const abbr = n => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w.map(x => x[0]).join('').slice(0, 3) : w[0].slice(0, 3)).toUpperCase(); };
 const champImg = (c, cls = '') => SPR.has(c.id) ? `<img class="${cls}" src="${SPR.champ(c.id).url}" alt="" style="--bgc:${c.color}55">` : glyph(c);
 function startDraft() {
+  if (pending) { clearTimeout(pending.timer); pending = null; }
   draft = OMM.newDraft(); sel = null; aiPick = null; flash = null; roleF = 'All'; turnStart = performance.now();
   show('s-draft'); renderDraft();
   clearInterval(draftTimer); draftTimer = setInterval(draftTick, 200);
@@ -3111,6 +3140,7 @@ function startDraft() {
 const myTurn = () => draft.step < OMM.DRAFT_ORDER.length && OMM.DRAFT_ORDER[draft.step][1] === 0;
 const suggestion = () => OMM.aiChoice(draft, 0, rosters, OMM.makeRng(draft.step * 7919 + 13));
 function lock(id) {
+  if (pending) { clearTimeout(pending.timer); pending = null; }
   const t = OMM.DRAFT_ORDER[draft.step][1];
   OMM.applyDraft(draft, id); sel = null; aiPick = null; flash = [t, id]; turnStart = performance.now();
   if (draft.step >= OMM.DRAFT_ORDER.length) { clearInterval(draftTimer); setTimeout(startTactics, 900); }
@@ -3129,6 +3159,7 @@ function draftTick() {
   $('timer').textContent = Math.ceil(left);
   $('timer').classList.toggle('low', left <= 10);
   $('tbarI').style.width = (left / TURN_S * 100) + '%';
+  if (pending) { $('tbarI').style.width = (left / TURN_S * 100) + '%'; return; }
   if (left <= 0) lock(sel || suggestion());
 }
 // For team t: [{ player, champ, preview }] in roster (role) order, with `hover` placed where it would land.
@@ -3189,7 +3220,7 @@ function renderDraft() {
   $('roleF').innerHTML = ['All', ...OMM.ROLES].map(r => `<button class="${roleF === r ? 'on' : ''}" data-r="${r}" aria-pressed="${roleF === r}" aria-label="${r}">${{ Jungle: 'Jgl', Support: 'Sup' }[r] || r}</button>`).join('');
   $('grid').innerHTML = CHAMPS.filter(c => roleF === 'All' || c.roles.includes(roleF)).map(c => {
     const fans = rosters[0].filter(p => p.mastery.includes(c.id)).map(p => p.name);
-    return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${c.id in banned ? 'gone ban' : ''} ${sel === c.id ? 'sel' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
+    return `<button class="card ${c.id in by ? 'gone by' + by[c.id] : ''} ${c.id in banned ? 'gone ban' : ''} ${sel === c.id ? 'sel' : ''} ${pending && pending.id === c.id ? 'pend' : ''}" data-id="${c.id}" aria-pressed="${sel === c.id}" aria-label="${c.name}, ${c.cls}${fans.length ? ', mastered by ' + esc(fans.join(', ')) : ''}">
       ${c.id === sug ? `<span class="sug">${ban ? 'BAN?' : 'PLAN'}</span>` : ''}${fans.length ? `<span class="star" title="${esc(fans.join(', '))}">★</span>` : ''}${champImg(c)}<span class="nm">${c.name}</span><span class="cl">${c.cls}</span></button>`;
   }).join('');
   renderDetail(sel || sug);
@@ -3209,16 +3240,39 @@ function renderDetail(id) {
     <div class="abd"><b>${c.ab.name}.</b> ${c.desc}</div>
     <div class="small mute sw">Strong vs ${strong}${weak ? `; weak vs ${weak}` : ''}.</div>
     <div class="small">${fans.length ? `<span class="tide">★ ${esc(fans.map(p => p.name + ' ' + p.mast[c.id]).join(', '))}</span> ` : ''}${foes.length ? `<span class="ember">Their ${esc(foes.map(p => p.name).join(', '))} plays this</span>` : ''}</div></div>
-    ${can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'}<span class="lname"> ${c.name}</span></button>` : '<span></span>'}`;
-  const b = $('lockBtn'); if (b) b.onclick = () => lock(id);
+    ${can && pending && pending.id === id ? `<button class="undo" id="lockBtn">Undo<span class="lname"> ${banStep ? 'ban' : 'pick'}</span><i class="undo-bar"></i></button>`
+      : can ? `<button class="primary ${banStep ? 'banb' : ''}" id="lockBtn" ${open ? '' : 'disabled'}>${banStep ? 'Ban' : 'Lock in'}<span class="lname"> ${c.name}</span></button>` : '<span></span>'}`;
+  const b = $('lockBtn');
+  if (b) b.onclick = () => {
+    if (pending && pending.id === id) { clearTimeout(pending.timer); pending = null; sel = null; buzz('light'); renderDraft(); return; }
+    buzz('heavy'); lock(id);
+  };
 }
+let pressT = null, pressed = false;
+$('grid').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.card'); if (!b || !TOUCH) return;
+  pressed = false; clearTimeout(pressT);
+  pressT = setTimeout(() => { pressed = true; sel = b.dataset.id; buzz('light'); renderDraft(); }, 450); // hold = inspect only
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('grid').addEventListener(ev, () => clearTimeout(pressT));
+$('grid').addEventListener('contextmenu', e => { if (TOUCH && e.target.closest('.card')) e.preventDefault(); });
 $('grid').addEventListener('click', e => {
   const b = e.target.closest('.card'); if (!b) return;
-  if (sel === b.dataset.id && myTurn()) { lock(sel); return; }
-  sel = b.dataset.id; renderDraft();
+  if (pressed) { pressed = false; return; }   // that was a long press: it inspected, so don't also lock
+  const id = b.dataset.id;
+  if (TOUCH && myTurn() && OMM.available(draft).some(a => a.id === id)) {
+    // Tap = lock in. Held for UNDO_MS so a mis-tap can be taken back; tapping another champion switches to it.
+    if (pending) clearTimeout(pending.timer);
+    buzz('medium');
+    sel = id; pending = { id, timer: setTimeout(() => { if (pending && pending.id === id) lock(id); }, UNDO_MS) };
+    renderDraft(); return;
+  }
+  if (sel === id && myTurn()) { buzz('heavy'); lock(sel); return; }
+  sel = id; buzz('light'); renderDraft();
 });
-$('roleF').onclick = e => { const b = e.target.closest('button'); if (!b) return; roleF = b.dataset.r; renderDraft(); };
+$('roleF').onclick = e => { const b = e.target.closest('button'); if (!b) return; buzz('light'); roleF = b.dataset.r; renderDraft(); };
 $('autoDraft').onclick = () => {
+  if (pending) { clearTimeout(pending.timer); pending = null; }
   while (draft.step < OMM.DRAFT_ORDER.length) { const t = OMM.DRAFT_ORDER[draft.step][1]; OMM.applyDraft(draft, t === 0 ? suggestion() : OMM.aiChoice(draft, 1, rosters, rng)); }
   aiPick = null; clearInterval(draftTimer); renderDraft(); setTimeout(startTactics, 500);
 };
@@ -3229,7 +3283,7 @@ const FOCUS = { objectives: 'Contest the Warden and Colossus whenever they spawn
 function seg(el, opts, cur, onPick, help, helpEl) {
   $(el).innerHTML = Object.keys(opts).map(k => `<button class="${k === cur ? 'on' : ''}" data-k="${k}" aria-pressed="${k === cur}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
   $(helpEl).textContent = help[cur];
-  $(el).onclick = e => { const b = e.target.closest('button'); if (!b) return; onPick(b.dataset.k); };
+  $(el).onclick = e => { const b = e.target.closest('button'); if (!b) return; buzz('light'); onPick(b.dataset.k); };
 }
 function renderTactics() {
   seg('aggr', AGGR, tactic.aggr, k => { tactic.aggr = k; renderTactics(); }, AGGR, 'aggrHelp');
@@ -3537,13 +3591,13 @@ function renderSpeed() {
   $('speed').innerHTML = SPEEDS.map(([l, v]) => `<button data-s="${v}" class="${(v === 0 ? paused : !paused && speed === v) ? 'on' : ''}">${l}</button>`).join('') + '<button data-s="skip">Skip to result</button>';
 }
 $('speed').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button'); if (!b) return; buzz('light');
   const v = b.dataset.s;
   if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type); OMM.step(S); oppCoach(); } }
   else if (+v === 0) paused = !paused; else { speed = +v; paused = false; }
   renderSpeed();
 };
-for (const b of document.querySelectorAll('[data-call]')) b.onclick = () => { doCall(0, b.dataset.call); updatePanel(); };
+for (const b of document.querySelectorAll('[data-call]')) b.onclick = () => { buzz('heavy'); doCall(0, b.dataset.call); updatePanel(); };
 
 // ---------- Result ----------
 function showResult() {
