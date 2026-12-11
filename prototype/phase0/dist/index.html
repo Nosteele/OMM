@@ -1372,6 +1372,90 @@ function bestAssignment(champs, players) {
   return best.map(ci => (ci < n ? ci : null));
 }
 
+// ---------------- Draft plan ----------------
+// A manager's standing orders for drafts they don't play live (league matches are simmed on the server at kickoff).
+// Shared by the server runner and the app, so a saved plan drafts the same way everywhere.
+//   { v: 1,
+//     order:   ['Carry', 'Mid', ...]             role to secure first, then the next, ... (all five, no repeats)
+//     roles:   { Top: ['tollgate', ...], ... }   champion priority per role, best first (up to PLAN_LIMITS.perRole)
+//     answers: [{ if: 'mothwick', then: 'galefinch' }]   if they have picked `if`, take `then` (checked first, in order)
+//     bans:    ['cogsley', ...]                  ban priority; used once the draft has ban phases
+//     avoidCountered: true }                     skip a listed champion their picks already counter if the list has another
+// Anything the plan can't decide (lists used up, nothing fits) falls back to the draft AI.
+const PLAN_LIMITS = { perRole: 5, answers: 6, bans: 8 };
+function emptyPlan() { return { v: 1, order: ROLES.slice(), roles: { Top: [], Jungle: [], Mid: [], Carry: [], Support: [] }, answers: [], bans: [], avoidCountered: true }; }
+// Cleans any input into a valid plan: unknown champions, off-role entries, duplicates and overflow are dropped.
+function normalizePlan(p) {
+  const out = emptyPlan();
+  if (!p || typeof p !== 'object') return out;
+  const ok = id => typeof id === 'string' && !!CHAMP[id];
+  if (Array.isArray(p.order)) {
+    const seen = p.order.filter((r, i) => ROLES.includes(r) && p.order.indexOf(r) === i);
+    out.order = seen.concat(ROLES.filter(r => !seen.includes(r)));
+  }
+  if (p.roles && typeof p.roles === 'object')
+    for (const r of ROLES) {
+      const l = Array.isArray(p.roles[r]) ? p.roles[r] : [];
+      out.roles[r] = l.filter((id, i) => ok(id) && CHAMP[id].roles.includes(r) && l.indexOf(id) === i).slice(0, PLAN_LIMITS.perRole);
+    }
+  if (Array.isArray(p.answers))
+    out.answers = p.answers.filter(a => a && ok(a.if) && ok(a.then) && a.if !== a.then)
+      .map(a => ({ if: a.if, then: a.then })).slice(0, PLAN_LIMITS.answers);
+  if (Array.isArray(p.bans)) out.bans = p.bans.filter((id, i) => ok(id) && p.bans.indexOf(id) === i).slice(0, PLAN_LIMITS.bans);
+  if (typeof p.avoidCountered === 'boolean') out.avoidCountered = p.avoidCountered;
+  return out;
+}
+function planIsEmpty(p) { return !p || (!p.answers.length && !p.bans.length && ROLES.every(r => !p.roles[r].length)); }
+// The role a new pick would take: covered roles must grow by one. Returns the role it fills or null.
+function newRole(picks, id, want) {
+  const before = rolesCovered(picks), after = rolesCovered(picks.concat(id));
+  if (after.size <= before.size) return null;
+  if (want) return after.has(want) && !before.has(want) ? want : null;
+  return ROLES.find(r => after.has(r) && !before.has(r)) || null;
+}
+// The plan's choice at the current step, or null to let the AI decide. `why` says which rule fired (shown in replays).
+function planChoice(d, team, plan) {
+  const [kind] = DRAFT_ORDER[d.step];
+  const free = new Set(available(d).map(c => c.id));
+  const mine = d.picks[team], theirs = d.picks[1 - team];
+  if (kind === 'ban') {
+    const id = plan.bans.find(x => free.has(x));
+    return id ? { id, why: 'ban list' } : null;
+  }
+  const countered = id => theirs.some(e => counters(CHAMP[e], CHAMP[id]));
+  for (const a of plan.answers)
+    if (theirs.includes(a.if) && free.has(a.then) && newRole(mine, a.then)) return { id: a.then, why: `answer to ${CHAMP[a.if].name}`, role: newRole(mine, a.then) };
+  for (const r of plan.order) {
+    if (rolesCovered(mine).has(r)) continue;
+    const list = plan.roles[r].filter(id => free.has(id) && newRole(mine, id, r));
+    if (!list.length) continue;
+    const id = (plan.avoidCountered && list.find(x => !countered(x))) || list[0];
+    return { id, why: `${r} priority`, role: r };
+  }
+  return null;
+}
+// Draft step for a team that may have a plan: the plan first, the AI for anything the plan leaves open.
+function planOrAi(d, team, rosters, rng, plan) {
+  const c = plan ? planChoice(d, team, plan) : null;
+  return c ? c.id : aiChoice(d, team, rosters, rng);
+}
+// Champion for each player (roster order), keeping the roles the plan picked each champion for.
+// intent: { champId: role }. Same scoring as bestAssignment plus a large bonus for honouring the plan.
+function planLineup(picks, roster, intent) {
+  const champs = picks.map(id => CHAMP[id]);
+  let best = null, bs = -1;
+  for (const perm of PERMS5) {
+    let s = 0;
+    for (let i = 0; i < 5; i++) {
+      const ci = perm[i]; if (ci >= champs.length) continue;
+      const c = champs[ci], p = roster[i]; if (!p) continue;
+      if (c.roles.includes(p.role)) s += 10; if (p.mastery.includes(c.id)) s += 6; if (intent[c.id] === p.role) s += 100;
+    }
+    if (s > bs) { bs = s; best = perm; }
+  }
+  return roster.map((_, i) => (best[i] < champs.length ? picks[best[i]] : null));
+}
+
 // ---------------- Simulation ----------------
 const DT = 0.1;
 const TACTIC_THR = { safe: 1.08, balanced: 1.0, aggressive: 0.93 };
@@ -2207,7 +2291,8 @@ function analyze(S, picks) {
 function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 
 const OMM = { STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
-  makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment, createMatch, step, runToEnd, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
+  makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment,
+  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 

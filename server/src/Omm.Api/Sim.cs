@@ -15,7 +15,8 @@ public class SimOptions
     public int Workers { get; set; } = 0;
 }
 
-public record SimTeam(string Name, MatchPlayer[] Players, GamePlan Plan);
+/// Draft: the club's draft plan, or null to let the draft AI pick (CPU sides, clubs without a plan).
+public record SimTeam(string Name, MatchPlayer[] Players, GamePlan Plan, DraftPlan? Draft = null);
 public record SimOutcome(int Winner, int HomeKills, int AwayKills, int HomeTowers, int AwayTowers, int DurationS, JsonNode Input);
 
 /// Runs league matches with the same sim.js the app uses, in a small pool of long-lived Node processes

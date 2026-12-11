@@ -22,11 +22,11 @@ dotnet run --project src/Omm.Api     # http://localhost:5080
 ```
 
 Open http://localhost:5080, tap **+ Club** to make a test club, sign one player per role on **Free agents**,
-then play on **Match**. An existing database needs `psql -d omm -f db/002_matches.sql -f db/003_league.sql` (and the same on `omm_test`).
+then play on **Match**. An existing database needs `psql -d omm -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql` (and the same on `omm_test`).
 First start of the database takes ~30 seconds while the seed loads.
 
 Without Docker: create a database `omm`, then
-`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql -f db/003_league.sql`,
+`psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql -f db/001_market.sql -f db/002_matches.sql -f db/003_league.sql -f db/004_draft_plan.sql`,
 and set `ConnectionStrings__Omm` if your login differs from `appsettings.json`.
 
 ## Tests
@@ -63,6 +63,7 @@ relegation, a mid-week takeover, and the Season break. The test classes run one 
 | GET | `/api/clubs/{id}/league` | The club's league this week: table with zones, all fixtures, next kickoff and lock time, balance, game plan, `revealed` |
 | POST | `/api/clubs/{id}/league/reveal` | Marks this week's draw as seen (the app plays the reveal first) |
 | PUT | `/api/clubs/{id}/game-plan` | `{aggr: safe\|balanced\|aggressive, focus: objectives\|teamfight\|split}` → 409 `locked` within 10 min of a kickoff |
+| GET/PUT | `/api/clubs/{id}/draft-plan` | Draft plan for league matches (see below). PUT cleans rather than rejects and returns the stored plan; 400 `bad_plan` if the body isn't an object, 409 `locked` within 10 min of a kickoff |
 | GET | `/api/clubs/{id}/history` | Finished Splits (tier, place, move, coins) and recent coin ledger |
 | GET | `/api/leagues/{id}` | Any league: seats, table, fixtures |
 | GET | `/api/fixtures/{id}` | One fixture plus `input`, the exact sim input, for replays |
@@ -102,6 +103,25 @@ Design: weekly Splits inside four-week Seasons ([design doc](https://claude.ai/a
   later it joins Monday's draw. A club not opened for 14 days goes dormant at rollover and comes back two tiers lower.
 
 In Development the League tab has a dev clock (+1 hour, +12 hours, +1 day, +1 week) to play a week out in a minute.
+
+## Draft plan
+
+League matches are drafted by the server at kickoff, so each club saves a draft plan (League tab → Draft plan → Edit).
+It is free and rule-based, and `sim.js` (`planChoice`) runs it the same way on the server and in the app:
+
+1. **Answers** first: "if they have picked X, take Y" (when Y fills an open role), in order.
+2. **Pick order**: the next pick goes to the first role in the order that is still open, taking the first available
+   champion from that role's **priority list**. With *avoid countered* on, a listed champion their picks already
+   counter is skipped when the list has another option.
+3. **Bans**: an ordered ban list. The draft has no ban phases yet, so it is stored and used as soon as `DRAFT_ORDER`
+   gets `ban` steps (checked with a 3-bans-per-side order).
+4. Anything the plan leaves open (lists used up, no plan) goes to the draft AI. CPU sides always use the AI.
+
+The fixture input keeps the draft log (`input.draft`: each step, the champion and which rule picked it) and, for a
+planned side, the `lineup` that keeps each champion on the role it was picked for, so replays match the server.
+The editor's champion data (`wwwroot/champions.json`, `wwwroot/sprites.js`) is built by `node build-match.js`; the API
+reads `champions.json` to clean plans, so rebuild after adding champions. A champion that leaves the pool simply drops
+out of saved plans.
 
 ## Match tab
 

@@ -13,6 +13,7 @@ builder.Services.Configure<SimOptions>(builder.Configuration.GetSection("Sim"));
 builder.Services.Configure<LeagueOptions>(builder.Configuration.GetSection("League"));
 builder.Services.AddSingleton<SimRunner>();
 builder.Services.AddSingleton<LeagueClock>();
+builder.Services.AddSingleton<DraftCatalog>();
 builder.Services.AddSingleton<LeagueService>();
 builder.Services.AddHostedService<LeagueTicker>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
@@ -108,6 +109,19 @@ api.MapPut("/clubs/{id:guid}/game-plan", async (Guid id, GamePlan body, LeagueSe
         return Results.BadRequest(new { error = "bad_plan", message = "aggr: safe, balanced or aggressive; focus: objectives, teamfight or split." });
     if (await l.LockedUntil(id) is { } k) return Locked(k);
     return await l.SetPlan(id, body) is { } p ? Results.Ok(p) : Results.NotFound();
+});
+
+// Draft plan for league matches. The body is cleaned, not rejected: unknown or off-role champions and overflow are
+// dropped, and the stored plan comes back. Locked like the lineup in the 10 minutes before a kickoff.
+api.MapGet("/clubs/{id:guid}/draft-plan", async (Guid id, LeagueService l) =>
+    await l.GetDraftPlan(id) is { } p ? Results.Ok(p) : Results.NotFound());
+
+api.MapPut("/clubs/{id:guid}/draft-plan", async (Guid id, System.Text.Json.Nodes.JsonNode? body, LeagueService l) =>
+{
+    if (body is not System.Text.Json.Nodes.JsonObject)
+        return Results.BadRequest(new { error = "bad_plan", message = "Send a draft plan object." });
+    if (await l.LockedUntil(id) is { } k) return Locked(k);
+    return await l.SetDraftPlan(id, body) is { } p ? Results.Ok(p) : Results.NotFound();
 });
 
 api.MapGet("/leagues/{id:guid}", async (Guid id, LeagueService l) =>

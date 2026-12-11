@@ -2,7 +2,8 @@
 // each answer is one JSON line on stdout. It runs the same sim.js the app uses, so a replay on the phone
 // (same seed, same rosters, same picks, same tactics) plays out exactly as the server scored it.
 //
-// Job:    { id, seed, home: { name, players: [MatchPlayer], plan: { aggr, focus } }, away: { ... } }
+// Job:    { id, seed, home: { name, players: [MatchPlayer], plan: { aggr, focus }, draft: DraftPlan|null }, away: { ... } }
+//         `draft` is the club's saved draft plan (see normalizePlan in sim.js); null or empty = the draft AI picks.
 // Answer: { id, ok: true, winner, homeKills, awayKills, homeTowers, awayTowers, durationS, input }
 //         { id, ok: false, error }
 // `input` is what createMatch was given (sim rosters, picks, tactics, seed): store it for replays.
@@ -41,11 +42,25 @@ function plan(p) {
 function run(job) {
   const rosters = [job.home.players.map(toSim), job.away.players.map(toSim)];
   // Both drafts are made by the draft AI from a stream derived from the seed, so the job is fully deterministic.
+  // A side with a draft plan follows it; whatever the plan leaves open (lists used up) goes to the AI.
   const rng = OMM.makeRng((job.seed ^ 0x5bd1e995) >>> 0), d = OMM.newDraft();
-  while (d.step < OMM.DRAFT_ORDER.length) { const [, t] = OMM.DRAFT_ORDER[d.step]; OMM.applyDraft(d, OMM.aiChoice(d, t, rosters, rng)); }
-  const input = { seed: job.seed, teams: [
-    { name: job.home.name, roster: rosters[0], picks: d.picks[0], tactic: plan(job.home.plan) },
-    { name: job.away.name, roster: rosters[1], picks: d.picks[1], tactic: plan(job.away.plan) }] };
+  const plans = [job.home, job.away].map(s => { const p = s.draft ? OMM.normalizePlan(s.draft) : null; return p && !OMM.planIsEmpty(p) ? p : null; });
+  const intent = [{}, {}], log = [];
+  while (d.step < OMM.DRAFT_ORDER.length) {
+    const [kind, t] = OMM.DRAFT_ORDER[d.step];
+    const c = plans[t] ? OMM.planChoice(d, t, plans[t]) : null;
+    const id = c ? c.id : OMM.aiChoice(d, t, rosters, rng);
+    if (c && c.role) intent[t][id] = c.role;
+    log.push({ kind, team: t, id, why: c ? c.why : (plans[t] ? 'plan fallback' : 'auto') });
+    OMM.applyDraft(d, id);
+  }
+  const side = (s, t) => {
+    const out = { name: s.name, roster: rosters[t], picks: d.picks[t], bans: d.bans[t], tactic: plan(s.plan) };
+    // Keep each planned champion on the role it was picked for (without a plan createMatch assigns them itself).
+    if (plans[t]) out.lineup = OMM.planLineup(d.picks[t], rosters[t], intent[t]);
+    return out;
+  };
+  const input = { seed: job.seed, teams: [side(job.home, 0), side(job.away, 1)], draft: log };
   // createMatch keeps references to the team objects; give it a copy so `input` stays clean for storage.
   const S = OMM.createMatch(JSON.parse(JSON.stringify(input)));
   OMM.runToEnd(S);

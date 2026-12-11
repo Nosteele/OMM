@@ -71,9 +71,31 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         var bad = await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/game-plan", new { aggr = "reckless", focus = "split" });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/game-plan", new { aggr = "aggressive", focus = "objectives" })).StatusCode);
+
+        // ---- Draft plan: cleaned on save (unknown, off-role and repeated champions dropped), then followed at kickoff.
+        Assert.Equal(0, (await Get($"/api/clubs/{clubs[0].Id}/draft-plan"))["roles"]!["Top"]!.AsArray().Count);
+        var dp = await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/draft-plan", new
+        {
+            order = new[] { "Support", "Support", "Nope" },
+            roles = new Dictionary<string, string[]> { ["Support"] = ["pell", "pell", "orrery", "nobody", "galefinch"], ["Top"] = ["tollgate"] },
+            answers = new object[] { new { @if = "mothwick", then = "galefinch" }, new { @if = "harpa", then = "harpa" } },
+            bans = new[] { "cogsley", "cogsley", "zzz" },
+            avoidCountered = false,
+        });
+        Assert.Equal(HttpStatusCode.OK, dp.StatusCode);
+        var saved = (await dp.Content.ReadFromJsonAsync<JsonNode>())!;
+        Assert.Equal("""["Support","Top","Jungle","Mid","Carry"]""", saved["order"]!.ToJsonString());
+        Assert.Equal("""["pell","galefinch"]""", saved["roles"]!["Support"]!.ToJsonString());
+        Assert.Single(saved["answers"]!.AsArray());
+        Assert.Equal("""["cogsley"]""", saved["bans"]!.ToJsonString());
+        Assert.False((bool)saved["avoidCountered"]!);
+        Assert.Equal("""["pell","galefinch"]""", (await Get($"/api/clubs/{clubs[0].Id}/league"))["draftPlan"]!["roles"]!["Support"]!.ToJsonString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/draft-plan", new[] { 1 })).StatusCode);
+
         await Clock(Week1.AddHours(11).AddMinutes(55));
         var locked = await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/lineup", new { playerIds = Array.Empty<Guid>() });
         Assert.Equal("locked", await ErrorCode(locked));
+        Assert.Equal("locked", await ErrorCode(await http.PutAsJsonAsync($"/api/clubs/{clubs[0].Id}/draft-plan", new { bans = Array.Empty<string>() })));
 
         // ---- Regular season done by Thursday night; the top four are seeded into Saturday's semifinals.
         await Clock(Week1.AddDays(3).AddHours(21));
@@ -88,6 +110,23 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         var played = fixtures.First(x => (string)x!["stage"]! == "regular")!;
         var detail = await Get($"/api/fixtures/{(string)played["id"]!}");
         Assert.Equal((int)played["winner"]!, Replay(detail["input"]!));
+
+        // The planned club's drafts follow its plan: Support is its first role, Pell (or Galefinch if Pell is gone) plays Support,
+        // and the replay of a planned draft (which carries its lineup) still matches the server's result.
+        var planned = fixtures.Where(x => (string)x!["status"]! == "done" && ((string?)x["home"]!["clubId"] == clubs[0].Id.ToString()
+            || (string?)x["away"]!["clubId"] == clubs[0].Id.ToString())).ToList();
+        Assert.NotEmpty(planned);
+        foreach (var fx in planned)
+        {
+            var input = (await Get($"/api/fixtures/{(string)fx!["id"]!}"))["input"]!;
+            var t = (string?)fx["home"]!["clubId"] == clubs[0].Id.ToString() ? 0 : 1;
+            var team = input["teams"]![t]!;
+            var first = input["draft"]!.AsArray().First(d => (int)d!["team"]! == t)!;
+            Assert.Equal("Support priority", (string)first["why"]!);
+            Assert.Contains((string)team["lineup"]![4]!, new[] { "pell", "galefinch" });
+            Assert.Null(input["teams"]![1 - t]!["lineup"]);   // the CPU or club without a plan drafts with the AI
+            Assert.Equal((int)fx["winner"]!, Replay(input));
+        }
         var winCredits = 0;
         foreach (var c in clubs) winCredits += (await Ledger(c.Id)).Count(e => e.StartsWith("Win, round"));
         Assert.True(winCredits > 0);

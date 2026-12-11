@@ -46,7 +46,7 @@ echo "Database ready."
 # Bring an older database up to date (safe to run every time).
 for DB in omm omm_test; do
   $COMPOSE exec -T db psql -q -U postgres -d $DB -c "set client_min_messages = warning" \
-    -f /docker-entrypoint-initdb.d/04-matches.sql -f /docker-entrypoint-initdb.d/05-league.sql >/dev/null 2>&1
+    -f /docker-entrypoint-initdb.d/04-matches.sql -f /docker-entrypoint-initdb.d/05-league.sql -f /docker-entrypoint-initdb.d/06-draft-plan.sql >/dev/null 2>&1
 done
 
 ( sleep 8; open "http://localhost:5080" 2>/dev/null || xdg-open "http://localhost:5080" >/dev/null 2>&1 ) &
