@@ -586,7 +586,7 @@ const cogArt = lazy(() => ({
 const cogsley = {
   life: { atk: 0.4, cast: 1.6 },
   hit: { atk: f => travel(f, 1400, 0.06, 0.16), cast: null },
-  aura: (cast, me) => me && me.rapidT > 0 ? { col: '#ff9a3c', a: 0.4 + 0.25 * Math.sin(cast * 25) } : null,
+  aura: (cast, me) => me && me.rapidT > 0 ? { col: '#fff2a8', a: 0.45 + 0.3 * Math.sin(cast * 25) } : null,
   pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.08) o.back = 1; if (cast != null && cast < 0.25) o.down = ((cast * 30) | 0) % 2; return o; },
   draw(g, f, age, src, tgt, ctx) {
     if (f.k === 'atk') {

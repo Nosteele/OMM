@@ -540,10 +540,10 @@ function tinted(cv, col) {
   return m[k];
 }
 const flipC = c => { const f = document.createElement('canvas'); f.width = c.width; f.height = c.height; const x = f.getContext('2d'); x.scale(-1, 1); x.drawImage(c, -c.width, 0); return f; };
-// Steel-blue shimmer around a champion while a shield or buff holds.
-function outline(g, p, col, a) {
-  const cv = SPR.champ(p.id).f[p.fl][0], t = tinted(cv, col), x = Math.round(p.x - 32), y = Math.round(p.y + 22 - 64);
-  g.globalAlpha = a; for (const [dx, dy] of [[-U, 0], [U, 0], [0, -U], [0, U]]) g.drawImage(t, x + dx, y + dy, 64, 64); g.globalAlpha = 1;
+// A glowing outline drawn just under a champion's sprite (shields and buffs; see `aura` below).
+function outline(g, cv, x, y, col, a) {
+  const t = tinted(cv, col), X = Math.round(x - 32), Y = Math.round(y + 22 - 64);
+  g.globalAlpha = a; for (const [dx, dy] of [[-U, 0], [U, 0], [0, -U], [0, U]]) g.drawImage(t, X + dx, Y + dy, 64, 64); g.globalAlpha = 1;
 }
 const lazy = f => { let v = null; return () => v || (v = f()); };
 const travel = (f, speed = 900, lo = 0.1, hi = 0.25) => Math.max(lo, Math.min(hi, Math.hypot(f.tx - f.x, f.ty - f.y) / speed));
@@ -626,6 +626,7 @@ function bang(g, x, y) { g.fillStyle = OL; g.fillRect(snap(x) - 2 * U, snap(y) -
 const tollgate = {
   life: { atk: 0.5, cast: 1.6 },
   hit: { atk: () => 0.16, cast: null },
+  aura: (cast, me) => cast >= 0.35 && cast < 1.4 ? { col: '#9fd2ff', a: 0.55 + 0.35 * Math.sin(cast * 20) } : null,
   variants: {
     raised: a => { noMaul(a); a.l(25, 19, 22, 5, '#8a5a2b'); a.r(19, 1, 6, 4, '#454c5a'); a.r(19, 1, 6, 1, '#a3acb8'); },
     smash: a => { noMaul(a); a.l(25, 19, 28, 23, '#8a5a2b'); a.r(27, 22, 5, 6, '#454c5a'); a.r(27, 22, 5, 1, '#a3acb8'); a.p(31, 27, '#a3acb8'); },
@@ -656,7 +657,6 @@ const tollgate = {
       g.globalAlpha = 1 - k; ringPx(g, s.x, s.y + 16, 16 + (f.r - 16) * ease(k), (16 + (f.r - 16) * ease(k)) * 0.36, k < 0.5 ? '#c9ced6' : '#ffcf5a', 3); g.globalAlpha = 1;
       burst(g, s.x + dir * 28, s.y + 18, k, 10, 16, ['#d8c9a3', '#a08c66'], 3, 2);
     }
-    if (age >= 0.35 && age < 1.4 && src) outline(g, { ...s, id: 'tollgate' }, '#9fd2ff', 0.55 + 0.35 * Math.sin(age * 20));
     // Taunted enemies: read the live taunt from the sim.
     const me = ctx && ctx.byUid.get(f.src);
     if (age >= 0.35 && me && ctx) for (const [uid, p] of ctx.pos) { const e = ctx.byUid.get(uid); if (e && e.tauntBy === me && e.tauntT > 0) bang(g, p.x, p.y - 74 + Math.round(Math.sin(age * 12)) * U); }
@@ -807,6 +807,7 @@ const cogArt = lazy(() => ({
 const cogsley = {
   life: { atk: 0.4, cast: 1.6 },
   hit: { atk: f => travel(f, 1400, 0.06, 0.16), cast: null },
+  aura: (cast, me) => me && me.rapidT > 0 ? { col: '#fff2a8', a: 0.45 + 0.3 * Math.sin(cast * 25) } : null,
   pose(atk, cast) { const o = { back: 0, down: 0 }; if (atk != null && atk < 0.08) o.back = 1; if (cast != null && cast < 0.25) o.down = ((cast * 30) | 0) % 2; return o; },
   draw(g, f, age, src, tgt, ctx) {
     if (f.k === 'atk') {
@@ -827,7 +828,6 @@ const cogsley = {
     if (spinning) img(g, cogArt().key[((age * (age < 0.5 ? 24 : 12)) | 0) % 2], s.x, s.y - 58, 0);
     for (let i = 0; i < 3; i++) { const ph = (age * 2 + i / 3) % 1; g.globalAlpha = (1 - ph) * (spinning ? 0.9 : 0.3); dot(g, s.x - 14 + i * 4 + Math.sin(ph * 6 + i) * 4, s.y - 50 - ph * 30, '#e8eef2', 2); }
     g.globalAlpha = 1;
-    if (src && me && me.rapidT > 0) outline(g, { ...s, id: 'cogsley' }, '#ff9a3c', 0.35 + 0.25 * Math.sin(age * 25));
   },
 };
 
@@ -897,6 +897,8 @@ return {
     if (!variantCache[key]) { const c = SPR.custom(32, a => { SPR.drawChamp(id, a); A.variants[pose.v](a); }); variantCache[key] = [c, flipC(c)]; }
     return variantCache[key][fl];
   },
+  // Outline under the sprite while a cast's buff holds: call before drawing the sprite.
+  aura(g, id, castAge, unit, cv, x, y) { const A = BY[id]; const o = A && A.aura && castAge != null ? A.aura(castAge, unit) : null; if (o) outline(g, cv, x, y, o.col, o.a); },
   flash(id, f, age) { const A = BY[id]; if (!A) return false; const h = f.k === 'atk' ? A.hit.atk(f) : A.hit.cast; return h != null && age >= h && age < h + 0.06; },
   offset: (pose, fl) => ({ dx: (fl ? 1 : -1) * (pose.back || 0) * U, dy: (pose.down || 0) * U }),
 };
@@ -2365,6 +2367,7 @@ function draw(g, S, a) {
     if (SPR.has(u.def.id)) {
       const fr = Math.floor(now * 2.5 + u.uid * 0.37) & 1;
       let cv = ANIM.sprite(u.def.id, fl, pose) || SPR.champ(u.def.id).f[fl][fr];
+      if (act) ANIM.aura(g, u.def.id, act.cast, u, cv, x, y);
       if (flashU.has(u.uid)) cv = ANIM.white(cv);
       sprite(g, cv, x, y + 22, 64, 64);
     }
