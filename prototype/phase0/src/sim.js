@@ -1,0 +1,1086 @@
+// OMM Phase 0 — deterministic match simulation + draft AI. No DOM here, so it runs in Node too.
+(function (root) {
+'use strict';
+
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const ROLES = ['Top', 'Jungle', 'Mid', 'Carry', 'Support'];
+
+const CLASSES = {
+  Tank:     { hp: 1050, dmg: 40, range: 42,  as: 0.8,  ms: 104, armor: 34, hpG: 115, dmgG: 4 },
+  Fighter:  { hp: 860,  dmg: 56, range: 42,  as: 0.9,  ms: 110, armor: 24, hpG: 95,  dmgG: 6 },
+  Assassin: { hp: 660,  dmg: 64, range: 40,  as: 1.0,  ms: 118, armor: 14, hpG: 72,  dmgG: 7 },
+  Mage:     { hp: 580,  dmg: 42, range: 175, as: 0.75, ms: 104, armor: 10, hpG: 62,  dmgG: 5 },
+  Marksman: { hp: 580,  dmg: 50, range: 195, as: 0.95, ms: 104, armor: 10, hpG: 62,  dmgG: 7 },
+  Support:  { hp: 680,  dmg: 30, range: 155, as: 0.75, ms: 108, armor: 16, hpG: 72,  dmgG: 3 },
+};
+
+// Who each class is good against (12% more damage).
+const COUNTERS = {
+  Tank: ['Assassin', 'Fighter'],
+  Fighter: ['Marksman', 'Support'],
+  Assassin: ['Mage', 'Marksman'],
+  Mage: ['Tank', 'Fighter'],
+  Marksman: ['Tank'],
+  Support: ['Assassin'],
+};
+
+const CHAMPS = [
+  { id: 'gravelok', name: 'Gravelok', cls: 'Tank', roles: ['Top', 'Support'], tags: ['engage', 'frontline'], color: '#b08d57',
+    ab: { k: 'slam', name: 'Quarry Drop', cd: 12, range: 210, radius: 85, stun: 1.3, power: 80 },
+    desc: 'Leaps onto the biggest enemy cluster and stuns everyone it lands on.' },
+  { id: 'mossback', name: 'Mossback', cls: 'Tank', roles: ['Top', 'Jungle'], tags: ['sustain', 'frontline'], color: '#6f9a52',
+    ab: { k: 'fortify', name: 'Barkskin', cd: 14, shield: 460, taunt: 1.2, radius: 115 },
+    desc: 'Hardens its shell for a large shield and taunts every enemy nearby.' },
+  { id: 'kestra', name: 'Kestra', cls: 'Fighter', roles: ['Top', 'Jungle'], tags: ['split', 'sustain'], color: '#d0603f',
+    ab: { k: 'dash', name: 'Red Arc', cd: 8, range: 185, power: 115, heal: 0.6 },
+    desc: 'Dashes through a target and heals for most of the damage dealt. Loves a side lane.' },
+  { id: 'brannoch', name: 'Brannoch', cls: 'Fighter', roles: ['Jungle', 'Top'], tags: ['engage', 'dive'], color: '#9c4a6b',
+    ab: { k: 'dash', name: 'Bull Rush', cd: 10, range: 230, power: 95, stun: 0.8 },
+    desc: 'Charges a target from range and knocks it down.' },
+  { id: 'vexa', name: 'Vexa', cls: 'Assassin', roles: ['Mid', 'Jungle'], tags: ['burst', 'dive'], color: '#8a5cd6',
+    ab: { k: 'blink', name: 'Fold', cd: 11, range: 300, power: 205 },
+    desc: 'Blinks to the weakest enemy in reach and strikes hard.' },
+  { id: 'shadeplume', name: 'Shadeplume', cls: 'Assassin', roles: ['Jungle'], tags: ['burst', 'pick'], color: '#4b5d8f',
+    ab: { k: 'blink', name: 'Night Stoop', cd: 13, range: 390, power: 165, execute: true },
+    desc: 'Swoops from long range. Double damage to anyone under 40% health.' },
+  { id: 'sparkwright', name: 'Sparkwright', cls: 'Mage', roles: ['Mid'], tags: ['burst', 'teamfight'], color: '#e0b43a',
+    ab: { k: 'nuke', name: 'Arc Bomb', cd: 9, range: 235, radius: 88, power: 145 },
+    desc: 'Lobs an arc bomb that hits every enemy in the blast.' },
+  { id: 'lumen', name: 'Lumen', cls: 'Mage', roles: ['Mid', 'Support'], tags: ['poke'], color: '#7fd4e6',
+    ab: { k: 'bolt', name: 'Lance', cd: 5, range: 330, power: 125 },
+    desc: 'Fires a long lance of light at the closest enemy, again and again.' },
+  { id: 'cindral', name: 'Cindral', cls: 'Mage', roles: ['Mid'], tags: ['scaling', 'zone'], color: '#e2763a', scale: 1.3,
+    ab: { k: 'field', name: 'Cinderfield', cd: 12, range: 225, radius: 95, power: 48, dur: 4 },
+    desc: 'Sets the ground ablaze, burning anyone who stands in it. Gets much stronger with gold.' },
+  { id: 'quillon', name: 'Quillon', cls: 'Marksman', roles: ['Carry'], tags: ['scaling', 'dps'], color: '#4fae9b', scale: 1.35, early: 0.9,
+    ab: { k: 'rapid', name: 'Hail', cd: 12, dur: 4, mult: 1.9 },
+    desc: 'Fires twice as fast for a few seconds. Weak early, the best damage late.' },
+  { id: 'haska', name: 'Haska', cls: 'Marksman', roles: ['Carry', 'Mid'], tags: ['poke', 'siege'], color: '#c9a26b', siege: 1.4,
+    ab: { k: 'bolt', name: 'Long Shot', cd: 7, range: 370, power: 120 },
+    desc: 'Takes a long, piercing shot. Tears down towers fast.' },
+  { id: 'reedwhistle', name: 'Reedwhistle', cls: 'Marksman', roles: ['Carry'], tags: ['pick', 'safe'], color: '#8fbf5a',
+    ab: { k: 'root', name: 'Snare Bolt', cd: 10, range: 265, dur: 1.6, power: 65 },
+    desc: 'Pins a target in place with a snare bolt, setting up kills.' },
+  { id: 'solace', name: 'Solace', cls: 'Support', roles: ['Support'], tags: ['sustain'], color: '#f0d27a',
+    ab: { k: 'heal', name: 'Mend', cd: 10, radius: 230, power: 175 },
+    desc: 'Heals every ally around her. Wins long fights.' },
+  { id: 'wardwyn', name: 'Wardwyn', cls: 'Support', roles: ['Support', 'Mid'], tags: ['peel', 'sustain'], color: '#9fb7e8',
+    ab: { k: 'shield', name: 'Aegis Toss', cd: 6, range: 270, power: 330 },
+    desc: 'Throws a shield to whichever ally is in the most danger.' },
+  { id: 'bramblecoil', name: 'Bramblecoil', cls: 'Support', roles: ['Support', 'Jungle'], tags: ['engage', 'pick'], color: '#5e8f3e',
+    ab: { k: 'root', name: 'Snarl', cd: 11, range: 285, dur: 1.8, power: 50, aoe: 75 },
+    desc: 'Bursts vines from the ground, rooting every enemy in an area.' },
+  { id: 'tollah', name: 'Tollah', cls: 'Tank', roles: ['Support', 'Top'], tags: ['engage', 'peel'], color: '#a3765a',
+    ab: { k: 'slam', name: 'Stampede', cd: 13, range: 175, radius: 95, stun: 1.0, power: 60 },
+    desc: 'Stomps into the fight, stunning enemies around the landing spot.' },
+];
+const CHAMP = Object.fromEntries(CHAMPS.map(c => [c.id, c]));
+
+// ---------------- Map ----------------
+const MAP = 1000;
+const BASE = [{ x: 95, y: 905 }, { x: 905, y: 95 }];
+const LANES = {
+  top: [BASE[0], { x: 95, y: 95 }, BASE[1]],
+  mid: [BASE[0], BASE[1]],
+  bot: [BASE[0], { x: 905, y: 905 }, BASE[1]],
+};
+const LANE_NAMES = ['top', 'mid', 'bot'];
+const PITS = {
+  warden: { x: 690, y: 690, name: 'Warden' },
+  colossus: { x: 310, y: 310, name: 'Colossus' },
+};
+const CAMPS = [
+  [{ x: 260, y: 600 }, { x: 400, y: 760 }],
+  [{ x: 740, y: 400 }, { x: 600, y: 240 }],
+];
+
+function laneLen(path) { let l = 0; for (let i = 1; i < path.length; i++) l += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y); return l; }
+const LANE_LEN = Object.fromEntries(LANE_NAMES.map(n => [n, laneLen(LANES[n])]));
+// Point at fraction s (0 = blue base, 1 = red base) along a lane.
+function lanePoint(lane, s) {
+  const p = LANES[lane]; let d = Math.max(0, Math.min(1, s)) * LANE_LEN[lane];
+  for (let i = 1; i < p.length; i++) {
+    const seg = Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+    if (d <= seg || i === p.length - 1) { const f = seg ? Math.min(1, d / seg) : 0; return { x: p[i - 1].x + (p[i].x - p[i - 1].x) * f, y: p[i - 1].y + (p[i].y - p[i - 1].y) * f }; }
+    d -= seg;
+  }
+  return { x: p[p.length - 1].x, y: p[p.length - 1].y };
+}
+// Approximate fraction along lane for a point (projection on nearest segment).
+function laneParam(lane, x, y) {
+  const p = LANES[lane]; let best = 1e9, bs = 0, acc = 0;
+  for (let i = 1; i < p.length; i++) {
+    const ax = p[i - 1].x, ay = p[i - 1].y, bx = p[i].x, by = p[i].y;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, seg = Math.sqrt(L2);
+    let f = ((x - ax) * dx + (y - ay) * dy) / L2; f = Math.max(0, Math.min(1, f));
+    const d = Math.hypot(ax + dx * f - x, ay + dy * f - y);
+    if (d < best) { best = d; bs = (acc + seg * f) / LANE_LEN[lane]; }
+    acc += seg;
+  }
+  return bs;
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function landmark(x, y) {
+  if (dist({ x, y }, PITS.warden) < 130) return 'the Warden pit';
+  if (dist({ x, y }, PITS.colossus) < 130) return 'the Colossus pit';
+  if (dist({ x, y }, BASE[0]) < 200) return 'the Tide base';
+  if (dist({ x, y }, BASE[1]) < 200) return 'the Ember base';
+  let bl = null, bd = 1e9;
+  for (const l of LANE_NAMES) { const s = laneParam(l, x, y), p = lanePoint(l, s), d = dist(p, { x, y }); if (d < bd) { bd = d; bl = l; } }
+  if (bd < 90) return bl + ' lane';
+  return 'the jungle';
+}
+
+const TEAM_NAMES = ['Tide', 'Ember'];
+
+// ---------------- Rosters ----------------
+const HANDLES = ['Pivot', 'Nox', 'Kettle', 'Sable', 'Juno', 'Brisk', 'Moth', 'Corvo', 'Tessel', 'Lark', 'Quarry', 'Fen', 'Halyard', 'Wick', 'Ossa',
+  'Rune', 'Cobalt', 'Mire', 'Talon', 'Dusk', 'Ferro', 'Pip', 'Vantage', 'Hollow', 'Sprig', 'Atlas', 'Gale', 'Marlo', 'Ziggy', 'Reef', 'Basalt',
+  'Tock', 'Nimbus', 'Cairn', 'Lumo', 'Spoke', 'Delta', 'Yarrow', 'Flint', 'Echo'];
+const STATS = ['MEC', 'LAN', 'TF', 'MAC', 'CON', 'COM'];
+const STAT_NAMES = { MEC: 'Mechanics', LAN: 'Laning', TF: 'Teamfighting', MAC: 'Macro', CON: 'Consistency', COM: 'Communication' };
+const OVR_W = {
+  Top:     { MEC: .22, LAN: .25, TF: .2,  MAC: .13, CON: .1,  COM: .1 },
+  Jungle:  { MEC: .15, LAN: .05, TF: .2,  MAC: .3,  CON: .1,  COM: .2 },
+  Mid:     { MEC: .3,  LAN: .2,  TF: .2,  MAC: .1,  CON: .1,  COM: .1 },
+  Carry:   { MEC: .3,  LAN: .2,  TF: .25, MAC: .05, CON: .15, COM: .05 },
+  Support: { MEC: .1,  LAN: .1,  TF: .2,  MAC: .2,  CON: .1,  COM: .3 },
+};
+const CLUBS = ['Harbor Lynx', 'Static Owls', 'Iron Pines', 'Velvet Ruin', 'Crater Kings', 'Paper Tigers', 'Low Orbit', 'Glass Cannons', 'Salt Mile', 'North Lantern'];
+
+function makeRoster(rng, used) {
+  const players = ROLES.map(role => {
+    let h; do { h = HANDLES[Math.floor(rng() * HANDLES.length)]; } while (used.has(h)); used.add(h);
+    const pool = CHAMPS.filter(c => c.roles.includes(role)).map(c => c.id);
+    const mastery = [];
+    const n = 2 + (rng() < 0.4 ? 1 : 0);
+    while (mastery.length < Math.min(n, pool.length)) { const c = pool[Math.floor(rng() * pool.length)]; if (!mastery.includes(c)) mastery.push(c); }
+    const base = 50 + rng() * 28, st = {};
+    for (const k of STATS) st[k] = base + (rng() + rng() + rng() - 1.5) * 16;
+    st[STATS[Math.floor(rng() * STATS.length)]] += 12 + rng() * 14;
+    for (const k of STATS) st[k] = Math.round(Math.max(25, Math.min(99, st[k])));
+    const mast = {}; for (const id of mastery) mast[id] = 60 + Math.floor(rng() * 41);
+    const W = OVR_W[role];
+    const rating = Math.round(STATS.reduce((a, k) => a + st[k] * W[k], 0));
+    return { name: h, role, rating, stats: st, mastery, mast };
+  });
+  return players;
+}
+
+// ---------------- Draft ----------------
+const DRAFT_ORDER = [
+  ['ban', 0], ['ban', 1], ['ban', 0], ['ban', 1],
+  ['pick', 0], ['pick', 1], ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+  ['ban', 1], ['ban', 0],
+  ['pick', 1], ['pick', 0], ['pick', 0], ['pick', 1],
+];
+function newDraft() { return { bans: [[], []], picks: [[], []], step: 0 }; }
+function available(d) { const taken = new Set([...d.bans[0], ...d.bans[1], ...d.picks[0], ...d.picks[1]]); return CHAMPS.filter(c => !taken.has(c.id)); }
+function counters(a, b) { return COUNTERS[a.cls].includes(b.cls); }
+
+function rolesCovered(picks) {
+  // Greedy best-effort: which roles the current picks can fill.
+  const assign = bestAssignment(picks.map(id => CHAMP[id]), ROLES.map(r => ({ role: r, mastery: [] })));
+  const set = new Set();
+  assign.forEach((ci, pi) => { if (ci != null && CHAMP[picks[ci]] && CHAMP[picks[ci]].roles.includes(ROLES[pi])) set.add(ROLES[pi]); });
+  return set;
+}
+
+function pickScore(c, team, d, roster, enemyPicks, noise) {
+  const mine = d.picks[team].map(id => CHAMP[id]);
+  const covered = rolesCovered(d.picks[team]);
+  const open = c.roles.filter(r => !covered.has(r));
+  let s = 50;
+  if (open.length) {
+    s += 22;
+    const best = Math.max(...open.map(r => { const p = roster.find(p => p.role === r); return p && p.mastery.includes(c.id) ? 18 : 0; }));
+    s += best;
+  } else s -= 35;
+  for (const e of enemyPicks) { const ec = CHAMP[e]; if (counters(c, ec)) s += 6; if (counters(ec, c)) s -= 6; }
+  const tags = new Set(mine.flatMap(m => m.tags));
+  const dmg = mine.filter(m => m.cls === 'Mage' || m.cls === 'Marksman').length;
+  if (!tags.has('engage') && c.tags.includes('engage')) s += 7;
+  if (!tags.has('sustain') && c.tags.includes('sustain')) s += 4;
+  if (dmg === 0 && (c.cls === 'Mage' || c.cls === 'Marksman')) s += 6;
+  return s + noise * 10;
+}
+function banScore(c, team, d, enemyRoster, noise, ownRoster) {
+  let s = 40;
+  if (ownRoster && ownRoster.some(p => p.mastery.includes(c.id) && c.roles.includes(p.role))) s -= 30;
+  if (enemyRoster.some(p => p.mastery.includes(c.id) && c.roles.includes(p.role))) s += 25;
+  for (const m of d.picks[team]) if (counters(c, CHAMP[m])) s += 8;
+  for (const e of d.picks[1 - team]) if (counters(CHAMP[e], c)) s -= 4;
+  if (c.roles.length === 1 && c.roles[0] === 'Carry') s += 6;
+  return s + noise * 14;
+}
+// Best choice for `team` at the current step. Returns champ id.
+function aiChoice(d, team, rosters, rng) {
+  const [kind] = DRAFT_ORDER[d.step];
+  const av = available(d);
+  let best = null, bs = -1e9;
+  for (const c of av) {
+    const s = kind === 'pick' ? pickScore(c, team, d, rosters[team], d.picks[1 - team], rng()) : banScore(c, team, d, rosters[1 - team], rng(), rosters[team]);
+    if (s > bs) { bs = s; best = c.id; }
+  }
+  return best;
+}
+function applyDraft(d, id) { const [kind, team] = DRAFT_ORDER[d.step]; (kind === 'ban' ? d.bans : d.picks)[team].push(id); d.step++; }
+
+// Assign champions to players: maximise role fit + mastery. Returns array: for player i, index into champs.
+function permutations(n) { const out = []; const a = [...Array(n).keys()]; (function rec(k) { if (k === n) { out.push(a.slice()); return; } for (let i = k; i < n; i++) { [a[k], a[i]] = [a[i], a[k]]; rec(k + 1); [a[k], a[i]] = [a[i], a[k]]; } })(0); return out; }
+const PERMS5 = permutations(5);
+function bestAssignment(champs, players) {
+  const n = champs.length;
+  if (n === 0) return players.map(() => null);
+  let best = null, bs = -1;
+  for (const perm of PERMS5) {
+    let s = 0;
+    for (let i = 0; i < 5; i++) { const ci = perm[i]; if (ci >= n) continue; const c = champs[ci], p = players[i]; if (c.roles.includes(p.role)) s += 10; if (p.mastery.includes(c.id)) s += 6; }
+    if (s > bs) { bs = s; best = perm; }
+  }
+  return best.map(ci => (ci < n ? ci : null));
+}
+
+// ---------------- Simulation ----------------
+const DT = 0.1;
+const TACTIC_THR = { safe: 1.08, balanced: 1.0, aggressive: 0.93 };
+const TACTIC_DMG = { safe: 0.97, balanced: 1, aggressive: 1.06 };
+const RETREAT_THR = { safe: 0.32, balanced: 0.27, aggressive: 0.24 };
+const XP_FOR = L => 40 * (L - 1) * L;
+
+function createMatch(opts) {
+  // opts: { seed, teams: [{name, roster, picks, tactic:{aggr, focus}}, ...] }
+  const rng = makeRng(opts.seed);
+  const S = {
+    rng, time: 0, tick: 0, units: [], fx: [], events: [], effects: [], over: false, winner: null, uid: 1,
+    teams: [0, 1].map(t => ({ idx: t, name: opts.teams[t].name, tactic: opts.teams[t].tactic, mode: 'lane', target: null, call: null, callsLeft: 3,
+      kills: 0, towers: 0, objectives: [], wardenStacks: 0, siegeUntil: 0, objCommit: null, objUntil: 0, pushLane: 'mid', gankAt: 22, gankLane: null, gankUntil: 0 })),
+    goldHist: [], nextWave: 4, firstBlood: false, fightLog: [], openFight: null,
+    mons: {
+      warden: { kind: 'mon', type: 'warden', name: 'Warden', x: PITS.warden.x, y: PITS.warden.y, hp: 0, maxHp: 1700, base: 1700, alive: false, spawnAt: 30, dmg: 70, range: 90, atkCd: 0, r: 20, hitBy: {} },
+      colossus: { kind: 'mon', type: 'colossus', name: 'Colossus', x: PITS.colossus.x, y: PITS.colossus.y, hp: 0, maxHp: 3300, base: 3300, alive: false, spawnAt: 95, dmg: 110, range: 95, atkCd: 0, r: 26, hitBy: {} },
+    },
+  };
+  // Structures
+  for (let t = 0; t < 2; t++) {
+    for (const lane of LANE_NAMES) {
+      [[0.17, 2], [0.36, 1]].forEach(([s, tier]) => {
+        const p = lanePoint(lane, t === 0 ? s : 1 - s);
+        S.units.push({ uid: S.uid++, kind: 'tower', team: t, lane, tier, x: p.x, y: p.y, hp: tier === 1 ? 900 : 1050, maxHp: tier === 1 ? 900 : 1050, dmg: 155, range: 150, atkCd: 0, r: 16, alive: true, aggro: null, aggroUntil: 0 });
+      });
+    }
+    S.units.push({ uid: S.uid++, kind: 'core', team: t, x: BASE[t].x + (t ? -35 : 35), y: BASE[t].y + (t ? 35 : -35), hp: 1600, maxHp: 1600, dmg: 220, range: 170, atkCd: 0, r: 24, alive: true });
+  }
+  // Champions
+  for (let t = 0; t < 2; t++) {
+    const tm = opts.teams[t];
+    const champs = tm.picks.map(id => CHAMP[id]);
+    const assign = bestAssignment(champs, tm.roster);
+    tm.roster.forEach((pl, i) => {
+      const def = champs[assign[i]];
+      const onRole = def.roles.includes(pl.role), mastered = pl.mastery.includes(def.id);
+      const st = pl.stats, mv = mastered ? (pl.mast && pl.mast[def.id]) || 80 : 35;
+      const form = 1 + (rng() - 0.5) * 0.16 * (1 - st.CON / 110);
+      const mult = (0.85 + mv / 400) * (onRole ? 1 : 0.9) * form;
+      const lane = pl.role === 'Top' ? 'top' : pl.role === 'Mid' ? 'mid' : pl.role === 'Jungle' ? null : 'bot';
+      const u = { uid: S.uid++, kind: 'champ', team: t, def, player: pl, role: pl.role, lane, onRole, mastered, mult,
+        x: BASE[t].x, y: BASE[t].y, px: BASE[t].x, py: BASE[t].y, r: 11,
+        level: 1, xp: 0, gold: 500, hp: 1, maxHp: 1, shield: 0, atkCd: 0, abCd: 3 + rng() * 3, stunT: 0, rootT: 0, rapidT: 0, tauntT: 0, tauntBy: null,
+        alive: true, respawnAt: 0, kills: 0, deaths: 0, assists: 0, dmgDealt: 0, dmgTaken: 0, healed: 0, cs: 0, streak: 0,
+        retreating: false, hitBy: {}, noise: (rng() - 0.5) * 0.2 * (1.2 - st.CON / 100), splitter: false, lastAbility: -99,
+        st, mastery: mv, form, mec: 0.8 + st.MEC / 250, lanGold: 0, tfDmg: 0, mecDmg: 0 };
+      refreshStats(S, u); u.hp = u.maxHp;
+      S.units.push(u);
+    });
+  }
+  S.champs = S.units.filter(u => u.kind === 'champ');
+  // Split pusher: the Top player (or best 'split' tag champ) if team chose split.
+  for (let t = 0; t < 2; t++) {
+    if (S.teams[t].tactic.focus === 'split') {
+      const cs = champsOf(S, t);
+      const sp = cs.find(c => c.def.tags.includes('split')) || cs.find(c => c.role === 'Top');
+      if (sp) sp.splitter = true;
+    }
+  }
+  return S;
+}
+
+function champsOf(S, t) { return S.champs.filter(u => u.team === t); }
+
+function refreshStats(S, u) {
+  const b = CLASSES[u.def.cls], L = u.level, sc = u.def.scale || 1, early = u.def.early || 1;
+  const ratio = u.maxHp > 1 ? u.hp / u.maxHp : 1;
+  const ward = (1 + 0.07 * S.teams[u.team].wardenStacks) * TACTIC_DMG[S.teams[u.team].tactic.aggr];
+  u.maxHp = (b.hp + b.hpG * (L - 1) + u.gold * 0.13) * u.mult;
+  u.dmg = (b.dmg * early + b.dmgG * (L - 1) + u.gold * 0.011 * sc) * u.mult * ward * u.mec;
+  u.range = b.range; u.as = b.as; u.ms = b.ms; u.armor = b.armor + (L - 1) * 2;
+  u.abPower = (1 + 0.09 * (L - 1) + u.gold * 0.00028 * sc) * u.mult * ward * u.mec;
+  u.hp = ratio * u.maxHp;
+}
+
+function enemyTeam(t) { return 1 - t; }
+
+function structureVulnerable(S, s) {
+  if (s.kind === 'tower') {
+    if (s.tier === 1) return true;
+    return !S.units.some(o => o.kind === 'tower' && o.alive && o.team === s.team && o.lane === s.lane && o.tier === 1);
+  }
+  if (s.kind === 'core') return S.units.some(o => o.kind === 'tower' && o.team === s.team && o.tier === 2 && !o.alive);
+  return true;
+}
+
+function teamPos(t, lane, s) { return lanePoint(lane, t === 0 ? s : 1 - s); }
+function teamParam(t, lane, x, y) { const s = laneParam(lane, x, y); return t === 0 ? s : 1 - s; }
+
+// Lane front, in team-relative fraction.
+function laneFront(S, t, lane) {
+  let f = -1;
+  for (const u of S.units) if (u.kind === 'minion' && u.alive && u.team === t && u.lane === lane) f = Math.max(f, teamParam(t, lane, u.x, u.y));
+  if (f < 0) {
+    // furthest own standing tower
+    f = 0.1;
+    for (const u of S.units) if (u.kind === 'tower' && u.alive && u.team === t && u.lane === lane) f = Math.max(f, teamParam(t, lane, u.x, u.y));
+    // or the enemy minions pushing in
+    let e = 2;
+    for (const u of S.units) if (u.kind === 'minion' && u.alive && u.team !== t && u.lane === lane) e = Math.min(e, teamParam(t, lane, u.x, u.y));
+    if (e < 2) f = Math.min(f, e);
+  }
+  return f;
+}
+
+function spawnWave(S) {
+  const scale = 1 + Math.max(0, S.time - 210) / 60 * 0.35 + Math.max(0, S.time - 300) / 60 * 0.8 + S.time / 300;
+  for (let t = 0; t < 2; t++) {
+    const siege = S.teams[t].siegeUntil > S.time ? 1.5 : 1;
+    for (const lane of LANE_NAMES) {
+      for (let i = 0; i < 4; i++) {
+        const p = teamPos(t, lane, 0.06 - i * 0.012);
+        const ranged = i >= 2;
+        S.units.push({ uid: S.uid++, kind: 'minion', team: t, lane, x: p.x, y: p.y, px: p.x, py: p.y, r: 5,
+          hp: (ranged ? 170 : 240) * scale * siege, maxHp: (ranged ? 170 : 240) * scale * siege, dmg: (ranged ? 34 : 30) * scale * siege,
+          range: ranged ? 120 : 34, as: 0.8, ms: 92, atkCd: 0, alive: true, armor: 0, hitBy: {}, ranged });
+      }
+    }
+  }
+}
+
+function addFx(S, f) { f.t = S.time; S.fx.push(f); }
+function log(S, type, text, extra) { S.events.push(Object.assign({ t: S.time, type, text }, extra || {})); }
+
+function counterMult(a, b) { return (a.kind === 'champ' && b.kind === 'champ' && COUNTERS[a.def.cls].includes(b.def.cls)) ? 1.12 : 1; }
+
+function damage(S, src, tgt, amt, isAbility) {
+  if (!tgt.alive) return;
+  if (tgt.kind === 'tower' || tgt.kind === 'core') {
+    if (!structureVulnerable(S, tgt)) return;
+    if (src.kind === 'champ') {
+      amt *= 1.0 * (src.def.siege || 1) * (S.teams[src.team].siegeUntil > S.time ? 1.4 : 1);
+      if (isAbility) amt *= 0.4;
+    }
+  } else if (tgt.armor != null) {
+    amt *= 100 / (100 + tgt.armor);
+  }
+  amt *= counterMult(src, tgt);
+  if (src.kind === 'champ' && tgt.kind === 'champ') {
+    let n = 0; for (const c of S.champs) if (c.alive && dist(c, src) < 320) n++;
+    if (n >= 5) { const k = 0.9 + src.st.TF / 500; src.tfDmg += amt * (k - 1); amt *= k; }
+    src.mecDmg += amt * (1 - 1 / src.mec);
+  }
+  if (tgt.shield > 0) { const a = Math.min(tgt.shield, amt); tgt.shield -= a; amt -= a; }
+  tgt.hp -= amt;
+  if (tgt.kind === 'tower' || tgt.kind === 'core') tgt.lastHit = S.time;
+  if (src.kind === 'champ') { src.dmgDealt += amt; if (tgt.kind === 'champ') tgt.dmgTaken += amt; }
+  if (src.uid) tgt.hitBy && (tgt.hitBy[src.uid] = S.time);
+  // Tower aggro: hitting a champion under their tower.
+  if (src.kind === 'champ' && tgt.kind === 'champ') {
+    for (const tw of S.units) if ((tw.kind === 'tower' || tw.kind === 'core') && tw.alive && tw.team === tgt.team && dist(tw, src) <= tw.range) { tw.aggro = src; tw.aggroUntil = S.time + 2; }
+  }
+  if (tgt.hp <= 0) kill(S, src, tgt);
+}
+
+function heal(S, src, tgt, amt) {
+  if (!tgt.alive) return;
+  const h = Math.min(amt, tgt.maxHp - tgt.hp); tgt.hp += h; if (src && src.kind === 'champ') src.healed += h;
+}
+
+function kill(S, src, tgt) {
+  tgt.alive = false; tgt.hp = 0;
+  const killer = src.kind === 'champ' ? src : null;
+  if (tgt.kind === 'minion') {
+    const near = S.champs.filter(u => u.alive && u.team !== tgt.team && dist(u, tgt) < 260);
+    const share = near.length === 1 ? 1 : 0.65;
+    for (const c of near) { const lan = S.time < 75 ? 0.6 + c.st.LAN / 125 : 1; c.gold += 24 * share * lan; c.lanGold += 24 * share * (lan - 1); c.xp += 30 * share * lan; if (c === killer) c.cs++; }
+  } else if (tgt.kind === 'champ') {
+    tgt.deaths++; tgt.streak = 0;
+    tgt.respawnAt = S.time + 7 + tgt.level * 0.9 + S.time / 30;
+    tgt.retreating = false; tgt.shield = 0; tgt.stunT = tgt.rootT = tgt.rapidT = tgt.tauntT = 0;
+    const assists = S.champs.filter(u => u.team !== tgt.team && u !== killer && tgt.hitBy[u.uid] != null && S.time - tgt.hitBy[u.uid] < 10);
+    // healers/shielders near the killer count as assists
+    let credited = killer;
+    if (!credited) {
+      // tower or minion kill: credit most recent champion damager if any
+      let best = null, bt = -1;
+      for (const u of S.champs) if (u.team !== tgt.team && tgt.hitBy[u.uid] != null && S.time - tgt.hitBy[u.uid] < 10 && tgt.hitBy[u.uid] > bt) { bt = tgt.hitBy[u.uid]; best = u; }
+      credited = best;
+    }
+    const team = S.teams[1 - tgt.team];
+    team.kills++;
+    let bounty = 280 + 90 * Math.min(3, Math.max(0, (tgt._streakAtDeath || 0)));
+    if (!S.firstBlood) { bounty += 120; S.firstBlood = true; }
+    if (credited) {
+      credited.kills++; credited.streak++; credited.gold += bounty; credited.xp += 120 + tgt.level * 15;
+    }
+    for (const a of assists) if (a !== credited) { a.assists++; a.gold += 110; a.xp += 60; }
+    // supports near the fight share assists
+    for (const u of S.champs) if (u.alive && u.team !== tgt.team && u !== credited && !assists.includes(u) && u.def.cls === 'Support' && dist(u, tgt) < 300) { u.assists++; u.gold += 80; u.xp += 50; }
+    const who = credited ? credited.def.name : (src.kind === 'tower' ? 'a tower' : 'minions');
+    log(S, 'kill', `${who} took down ${tgt.def.name}`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y, killer: credited && credited.uid, victim: tgt.uid });
+    addFx(S, { k: 'death', x: tgt.x, y: tgt.y, team: tgt.team });
+    trackFight(S, 1 - tgt.team, tgt.x, tgt.y);
+    tgt.hitBy = {};
+  } else if (tgt.kind === 'tower') {
+    const team = S.teams[1 - tgt.team]; team.towers++;
+    for (const c of champsOf(S, 1 - tgt.team)) { c.gold += 140; c.xp += 40; }
+    log(S, 'tower', `${team.name} destroyed the ${tgt.tier === 1 ? 'outer' : 'inner'} ${tgt.lane} tower`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y });
+    addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, team: tgt.team });
+  } else if (tgt.kind === 'core') {
+    S.over = true; S.winner = 1 - tgt.team;
+    log(S, 'end', `${S.teams[1 - tgt.team].name} destroyed the core`, { team: 1 - tgt.team, x: tgt.x, y: tgt.y });
+    addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, team: tgt.team, big: true });
+  } else if (tgt.kind === 'mon') {
+    const t = killer ? killer.team : src.team;
+    if (t == null) return;
+    const team = S.teams[t];
+    tgt.spawnAt = S.time + (tgt.type === 'warden' ? 50 : 70);
+    if (tgt.type === 'warden') {
+      team.wardenStacks = Math.min(3, team.wardenStacks + 1);
+      for (const c of champsOf(S, t)) { c.gold += 90; c.xp += 40; refreshStats(S, c); }
+      log(S, 'objective', `${team.name} slew the Warden (+7% damage, ${team.wardenStacks} stack${team.wardenStacks > 1 ? 's' : ''})`, { team: t, x: tgt.x, y: tgt.y, obj: 'warden' });
+    } else {
+      team.siegeUntil = S.time + 45;
+      for (const c of champsOf(S, t)) { c.gold += 160; c.xp += 80; }
+      log(S, 'objective', `${team.name} slew the Colossus (45s of siege power)`, { team: t, x: tgt.x, y: tgt.y, obj: 'colossus' });
+    }
+    team.objectives.push(tgt.type);
+    team.objCommit = null;
+    addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, team: t });
+  }
+}
+
+function trackFight(S, winnerTeam, x, y) {
+  const f = S.openFight;
+  if (f && S.time - f.last < 7 && Math.hypot(f.x - x, f.y - y) < 450) {
+    f.k[winnerTeam]++; f.last = S.time; f.x = (f.x + x) / 2; f.y = (f.y + y) / 2;
+  } else {
+    closeFight(S);
+    S.openFight = { start: S.time, last: S.time, x, y, k: [0, 0], g0: goldDiff(S) };
+    S.openFight.k[winnerTeam]++;
+  }
+}
+function closeFight(S) {
+  const f = S.openFight; if (!f) return;
+  S.openFight = null;
+  const tot = f.k[0] + f.k[1];
+  if (tot >= 3) {
+    const w = f.k[0] === f.k[1] ? null : (f.k[0] > f.k[1] ? 0 : 1);
+    const where = landmark(f.x, f.y);
+    const text = w == null ? `Even teamfight at ${where}, ${f.k[0]} for ${f.k[1]}` : `${S.teams[w].name} won a teamfight at ${where}, ${f.k[w]} for ${f.k[1 - w]}`;
+    const swing = goldDiff(S) - f.g0;
+    S.fightLog.push({ t: f.start, w, k: f.k.slice(), where, swing });
+    log(S, 'fight', text, { team: w, x: f.x, y: f.y });
+  }
+}
+function goldDiff(S) { let g = 0; for (const u of S.champs) g += u.team === 0 ? u.gold : -u.gold; return g; }
+
+// ---------- Team brain (runs once a second: the decision point) ----------
+function teamThink(S, t) {
+  const T = S.teams[t], E = S.teams[1 - t];
+  const mine = champsOf(S, t).filter(c => c.alive), theirs = champsOf(S, 1 - t).filter(c => c.alive);
+  const call = T.call && T.call.until > S.time ? T.call : null;
+  if (T.call && !call) T.call = null;
+  const time = S.time;
+
+  if (call) {
+    if (call.type === 'fight') {
+      T.mode = 'group';
+      if (theirs.length) { const c = centroid(theirs); T.target = c; } else T.target = teamPos(t, T.pushLane, laneFront(S, t, T.pushLane));
+      return;
+    }
+    if (call.type === 'objective') {
+      const o = bestObjective(S, t, true);
+      if (o) { T.mode = 'objective'; T.target = o; return; }
+    }
+    if (call.type === 'retreat') { T.mode = 'retreat'; T.target = BASE[t]; return; }
+  }
+
+  // Defend: enemies sieging our structure. Two or more: the whole team comes. One: the two closest go.
+  T.guard = null; T.guards = null;
+  for (const s of S.units) {
+    if ((s.kind === 'tower' || s.kind === 'core') && s.alive && s.team === t && structureVulnerable(S, s) && s.lastHit && time - s.lastHit < 3) {
+      const n = theirs.filter(c => dist(c, s) < 300).length;
+      if (n >= 2 || (n >= 1 && s.kind === 'core')) { T.mode = 'defend'; T.target = { x: s.x, y: s.y }; return; }
+      if (n === 1 && !T.guard) {
+        T.guard = { x: s.x, y: s.y };
+        T.guards = new Set(mine.slice().sort((a, b) => dist(a, s) - dist(b, s)).slice(0, 2).map(c => c.uid));
+      }
+    }
+  }
+
+  // Press a numbers advantage: siege the closest enemy structure.
+  if (mine.length - theirs.length >= 2 && mine.length >= 3) {
+    const c = centroid(mine);
+    let best = null, bd = 1e9;
+    for (const s of S.units) if ((s.kind === 'tower' || s.kind === 'core') && s.alive && s.team !== t && structureVulnerable(S, s)) { const d = dist(s, c); if (d < bd) { bd = d; best = s; } }
+    if (best) { T.mode = 'push'; T.target = best; return; }
+  }
+  // Objectives.
+  if (T.objCommit) {
+    const m = S.mons[T.objCommit];
+    if (!m.alive || time > T.objUntil || mine.length < 3) T.objCommit = null;
+    else { T.mode = 'objective'; T.target = m; return; }
+  }
+  const o = bestObjective(S, t, false);
+  if (o && mine.length >= 4 && mine.length >= theirs.length) {
+    const focus = T.tactic.focus;
+    const want = focus === 'objectives' ? 1 : focus === 'teamfight' ? 0.7 : 0.45;
+    const edge = (mine.length - theirs.length) * 0.25 + (avgLevel(mine) - avgLevel(theirs)) * 0.12;
+    const mac = mine.reduce((a, c) => a + c.st.MAC, 0) / mine.length;
+    if (S.rng() < want * 0.35 * (mac / 60) + edge) { T.objCommit = o.type; T.objUntil = time + 22; T.mode = 'objective'; T.target = o; return; }
+  }
+
+  const midGame = time >= 45 || S.units.some(u => u.kind === 'tower' && !u.alive);
+  if (!midGame) { T.mode = 'lane'; T.target = null; return; }
+
+  // Group and push the weakest enemy lane.
+  if (!T.pushLane || time % 15 < DT * 10 || !laneHasTarget(S, 1 - t, T.pushLane)) {
+    let best = 'mid', bs = 1e9;
+    for (const lane of LANE_NAMES) {
+      const tw = S.units.filter(u => u.kind === 'tower' && u.alive && u.team === 1 - t && u.lane === lane);
+      if (!tw.length) { if (bs > 0) { bs = 0; best = lane; } continue; }
+      const outer = tw.reduce((a, b) => (a.tier < b.tier ? a : b));
+      const sc = outer.hp / outer.maxHp + (outer.tier === 2 ? 0.6 : 0) + (lane === 'mid' && T.tactic.focus === 'teamfight' ? -0.25 : 0) + S.rng() * 0.2;
+      if (sc < bs) { bs = sc; best = lane; }
+    }
+    T.pushLane = best;
+  }
+  T.mode = 'group';
+  T.target = teamPos(t, T.pushLane, Math.min(0.97, laneFront(S, t, T.pushLane)));
+}
+function laneHasTarget(S, et, lane) { return S.units.some(u => u.kind === 'tower' && u.alive && u.team === et && u.lane === lane) || true; }
+function avgLevel(cs) { return cs.length ? cs.reduce((a, c) => a + c.level, 0) / cs.length : 0; }
+function centroid(cs) { let x = 0, y = 0; for (const c of cs) { x += c.x; y += c.y; } return { x: x / cs.length, y: y / cs.length }; }
+function bestObjective(S, t, forced) {
+  const c = S.mons.colossus, w = S.mons.warden;
+  if (c.alive) return c;
+  if (w.alive && (forced || S.teams[t].wardenStacks < 3)) return w;
+  return null;
+}
+
+// ---------- Champion brain (every tick) ----------
+function power(cs) { let hp = 0, dps = 0; for (const c of cs) { hp += c.hp + c.shield; dps += c.dmg * c.as * (c.def.cls === 'Mage' || c.def.cls === 'Support' ? 1.6 : 1); } return hp * dps; }
+
+function champThink(S, u) {
+  const T = S.teams[u.team];
+  const call = T.call && T.call.until > S.time ? T.call.type : null;
+  const aggr = call === 'fight' ? 'aggressive' : call === 'retreat' ? 'safe' : T.tactic.aggr;
+  if (u.stunT > 0) return;
+
+  const hpPct = u.hp / u.maxHp;
+  // Recall / heal at fountain.
+  if (u.retreating) {
+    const b = BASE[u.team];
+    u.act = 'recall';
+    if (dist(u, b) < 70) { u.act = 'fountain'; if (u.hp >= u.maxHp * 0.97) u.retreating = false; return; }
+    // fight back if cornered by a low target
+    moveTo(S, u, b.x, b.y);
+    return;
+  }
+
+  const enemies = S.champs.filter(e => e.alive && e.team !== u.team && dist(e, u) < 340);
+  if (hpPct < (RETREAT_THR[aggr] + (u.st.MAC - 50) / 600) * (T.mode === 'push' ? 0.6 : 1) && !(enemies.some(e => e.hp / e.maxHp < 0.15 && dist(e, u) < u.range + 30))) { u.retreating = true; return; }
+  if (T.mode === 'retreat') {
+    // fall back toward own inner tower area; heal at base
+    const b = BASE[u.team];
+    if (hpPct < 0.8) { u.retreating = true; return; }
+    if (dist(u, b) > 260) { moveTo(S, u, b.x, b.y); return; }
+  }
+
+  // Taunted: must attack the taunter.
+  if (u.tauntT > 0 && u.tauntBy && u.tauntBy.alive) { attackOrApproach(S, u, u.tauntBy); return; }
+
+  // Ability.
+  tryAbility(S, u, enemies);
+  if (u.stunT > 0) return;
+
+  if (enemies.length) {
+    const allies = S.champs.filter(a => a.alive && a.team === u.team && dist(a, u) < 360);
+    let A = power(allies), E = power(enemies);
+    A *= 0.8 + allies.reduce((a, c) => a + c.st.COM, 0) / allies.length / 250;
+    // towers count
+    for (const s of S.units) if ((s.kind === 'tower' || s.kind === 'core') && s.alive && dist(s, u) < s.range + 40) { const p = 2.2e7 * (1 + S.time / 200); if (s.team === u.team) A += p * 0.5; else E += p; }
+    const ratio = A / Math.max(1, E);
+    const thr = TACTIC_THR[aggr] - (u.st.TF - 50) / 350 - (T.mode === 'group' || T.mode === 'objective' || T.mode === 'defend' ? 0.12 : 0) + u.noise - (u.def.cls === 'Assassin' || u.def.tags.includes('dive') ? 0.12 : 0) + (u.def.cls === 'Marksman' ? 0.05 : 0);
+    const lowTarget = enemies.find(e => e.hp / e.maxHp < 0.22 && dist(e, u) < u.range + 80);
+    if (ratio >= thr || (lowTarget && hpPct > 0.35) || call === 'fight') {
+      const tgt = chooseTarget(u, enemies);
+      if (tgt) {
+        // Don't dive an enemy tower for a healthy target unless we have numbers.
+        const tw = enemyTowerCovering(S, u.team, tgt);
+        if (!tw || tgt.hp / tgt.maxHp < 0.3 || allies.length >= 3 || call === 'fight') { u.act = 'fight'; attackOrApproach(S, u, tgt); return; }
+      }
+    } else if (ratio < thr * 0.7) {
+      // Disengage toward own side.
+      const away = retreatPoint(S, u); u.act = 'kite';
+      moveTo(S, u, away.x, away.y);
+      // ranged champions still shoot while backing off if something is in range
+      const near = enemies.filter(e => dist(e, u) <= u.range + u.r + e.r);
+      if (near.length && u.atkCd <= 0) basicAttack(S, u, near[0]);
+      return;
+    }
+  }
+
+  // Objective fighting.
+  if (T.mode === 'objective' && T.target && T.target.kind === 'mon' && T.target.alive) {
+    const m = T.target;
+    if (dist(u, m) < 170) { u.act = 'monster'; attackOrApproach(S, u, m); return; }
+  }
+
+  // Farm minions nearby.
+  const mins = S.units.filter(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 190);
+  if (mins.length && (T.mode !== 'objective' || dist(u, T.target) > 400)) {
+    let tg = mins[0]; for (const m of mins) if (m.hp < tg.hp) tg = m;
+    if (!enemyTowerCovering(S, u.team, tg) || minionCover(S, u.team, tg)) { u.act = 'farm'; attackOrApproach(S, u, tg); return; }
+  }
+
+  // Siege structures.
+  const structs = S.units.filter(s => (s.kind === 'tower' || s.kind === 'core') && s.alive && s.team !== u.team && dist(s, u) < s.range + 90 && structureVulnerable(S, s));
+  if (structs.length) {
+    const s = structs[0];
+    const allies = S.champs.filter(a => a.alive && a.team === u.team && dist(a, s) < 320).length;
+    const cover = minionCover(S, u.team, s);
+    const noDefenders = !S.champs.some(e => e.alive && e.team !== u.team && dist(e, s) < 500);
+    if (cover || allies >= 3 || noDefenders || T.mode === 'push') { u.act = 'siege'; attackOrApproach(S, u, s); return; }
+  }
+
+  // Move to where the plan wants us.
+  const dest = destination(S, u); u.act = 'move';
+  if (dest) {
+    const tw = enemyTowerAt(S, u.team, dest);
+    if (tw && T.mode !== 'push' && !minionCover(S, u.team, tw) && !(T.mode === 'group' && S.champs.filter(a => a.alive && a.team === u.team && dist(a, tw) < 380).length >= 3)) {
+      // stop just outside tower range
+      const dx = dest.x - tw.x, dy = dest.y - tw.y, d = Math.hypot(dx, dy) || 1;
+      const k = (tw.range + 25) / d;
+      const sx = tw.x + dx * k, sy = tw.y + dy * k;
+      // approach along own side
+      const back = retreatPoint(S, u);
+      const bx = tw.x + (back.x - tw.x) / dist(back, tw) * (tw.range + 30), by = tw.y + (back.y - tw.y) / dist(back, tw) * (tw.range + 30);
+      u.act = 'wait-tower'; moveTo(S, u, (sx + bx * 3) / 4, (sy + by * 3) / 4);
+    } else moveTo(S, u, dest.x, dest.y);
+  }
+}
+
+function chooseTarget(u, enemies) {
+  let best = null, bs = 1e9;
+  for (const e of enemies) {
+    const d = dist(u, e);
+    let s = d + (e.hp / e.maxHp) * 160;
+    if (u.def.cls === 'Assassin') s = (e.hp / e.maxHp) * 200 + (e.def.cls === 'Marksman' || e.def.cls === 'Mage' ? -60 : 0) + d * 0.4;
+    if (u.def.cls === 'Tank') s = d;
+    if (s < bs) { bs = s; best = e; }
+  }
+  return best;
+}
+
+function enemyTowerCovering(S, team, p) {
+  for (const s of S.units) if ((s.kind === 'tower' || s.kind === 'core') && s.alive && s.team !== team && dist(s, p) < s.range + 15) return s;
+  return null;
+}
+function enemyTowerAt(S, team, p) { return enemyTowerCovering(S, team, p); }
+function minionCover(S, team, s) {
+  return S.units.some(m => m.kind === 'minion' && m.alive && m.team === team && dist(m, s) < (s.range || 150) + 10);
+}
+function retreatPoint(S, u) {
+  let best = BASE[u.team], bd = dist(u, best);
+  for (const s of S.units) if (s.kind === 'tower' && s.alive && s.team === u.team) { const d = dist(s, u); if (d < bd && dist(s, BASE[u.team]) < dist(u, BASE[u.team])) { bd = d; best = s; } }
+  return best;
+}
+
+function destination(S, u) {
+  const T = S.teams[u.team];
+  if (T.mode === 'retreat') return BASE[u.team];
+  if (T.mode === 'objective' && T.target) {
+    const m = T.target; const toward = BASE[u.team];
+    const d = dist(m, toward); const off = (u.def.cls === 'Marksman' || u.def.cls === 'Mage' || u.def.cls === 'Support') ? 110 : 60;
+    return { x: m.x + (toward.x - m.x) / d * off, y: m.y + (toward.y - m.y) / d * off };
+  }
+  if (T.mode === 'defend' && T.target) return T.target;
+  if (T.guard && T.guards && T.guards.has(u.uid) && T.mode !== 'objective') return T.guard;
+  if (T.mode === 'push' && T.target) return T.target;
+  if (T.mode === 'group' && T.target) {
+    if (u.splitter) {
+      const side = T.pushLane === 'top' ? 'bot' : 'top';
+      return teamPos(u.team, side, Math.min(0.97, laneFront(S, u.team, side) - 0.02));
+    }
+    const back = (u.def.cls === 'Marksman' || u.def.cls === 'Mage') ? 30 : 0;
+    const d = dist(T.target, BASE[u.team]) || 1;
+    return { x: T.target.x + (BASE[u.team].x - T.target.x) / d * back, y: T.target.y + (BASE[u.team].y - T.target.y) / d * back };
+  }
+  // Laning.
+  if (u.role === 'Jungle' || !u.lane) {
+    if (S.time >= T.gankAt && !T.gankLane) {
+      // pick the lane with the weakest enemy laner
+      let best = null, bs = 9;
+      for (const lane of LANE_NAMES) {
+        const e = S.champs.find(e => e.alive && e.team !== u.team && e.lane === lane);
+        if (!e) continue; const s = e.hp / e.maxHp + S.rng() * 0.3;
+        if (s < bs) { bs = s; best = lane; }
+      }
+      T.gankLane = best || 'mid'; T.gankUntil = S.time + 14;
+    }
+    if (T.gankLane) {
+      if (S.time > T.gankUntil) { T.gankLane = null; T.gankAt = S.time + 16 + S.rng() * 8; }
+      else return teamPos(u.team, T.gankLane, laneFront(S, u.team, T.gankLane));
+    }
+    const camps = CAMPS[u.team]; const c = camps[Math.floor(S.time / 9) % camps.length];
+    return c;
+  }
+  const f = laneFront(S, u.team, u.lane);
+  const off = (u.def.cls === 'Marksman' || u.def.cls === 'Mage' || u.def.cls === 'Support') ? 0.055 : 0.025;
+  return teamPos(u.team, u.lane, Math.max(0.05, f - off));
+}
+
+function moveTo(S, u, x, y) {
+  if (u.rootT > 0 || u.stunT > 0) return;
+  const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+  if (d < 2) return;
+  const step = Math.min(d, u.ms * DT);
+  u.x += dx / d * step; u.y += dy / d * step;
+}
+
+function attackOrApproach(S, u, tgt) {
+  const d = dist(u, tgt);
+  if (d <= u.range + u.r + (tgt.r || 5)) { if (u.atkCd <= 0) basicAttack(S, u, tgt); }
+  else moveTo(S, u, tgt.x, tgt.y);
+}
+
+function basicAttack(S, u, tgt) {
+  const as = u.as * (u.rapidT > 0 ? (u.def.ab.mult || 1.8) : 1);
+  u.atkCd = 1 / as;
+  let dmg = u.dmg;
+  if (tgt.kind === 'mon') dmg *= 1.2;
+  damage(S, u, tgt, dmg, false);
+  if (u.range > 60 || tgt.kind !== 'champ') addFx(S, { k: 'shot', x: u.x, y: u.y, tx: tgt.x, ty: tgt.y, team: u.team, ranged: u.range > 60 });
+}
+
+function tryAbility(S, u, enemies) {
+  if (u.abCd > 0) return;
+  const ab = u.def.ab, P = u.abPower;
+  const enemyNear = r => enemies.filter(e => dist(e, u) <= r);
+  const allies = () => S.champs.filter(a => a.alive && a.team === u.team);
+  let used = false;
+  switch (ab.k) {
+    case 'slam': {
+      const c = enemyNear(ab.range);
+      if (!c.length) break;
+      let best = null, bn = 0;
+      for (const e of c) { const n = c.filter(o => dist(o, e) <= ab.radius).length; if (n > bn) { bn = n; best = e; } }
+      const allyCount = S.champs.filter(a => a.alive && a.team === u.team && dist(a, best) < 380).length;
+      if (bn >= 2 || allyCount >= 2 || best.hp / best.maxHp < 0.4) {
+        if (enemyTowerCovering(S, u.team, best) && allyCount < 3) break;
+        u.x = best.x + (u.x - best.x) * 0.2; u.y = best.y + (u.y - best.y) * 0.2;
+        for (const e of S.units) if (e.alive && e.team !== u.team && (e.kind === 'champ' || e.kind === 'minion') && dist(e, best) <= ab.radius) { damage(S, u, e, ab.power * P, true); if (e.kind === 'champ') e.stunT = Math.max(e.stunT, ab.stun); }
+        addFx(S, { k: 'ring', x: best.x, y: best.y, r: ab.radius, team: u.team, label: ab.name });
+        used = true;
+      }
+      break;
+    }
+    case 'fortify': {
+      const c = enemyNear(ab.radius);
+      if (c.length && u.hp / u.maxHp < 0.9) {
+        u.shield += ab.shield * P;
+        for (const e of c) { e.tauntT = ab.taunt; e.tauntBy = u; }
+        addFx(S, { k: 'ring', x: u.x, y: u.y, r: ab.radius, team: u.team, label: ab.name });
+        used = true;
+      }
+      break;
+    }
+    case 'dash': case 'blink': {
+      const c = enemyNear(ab.range);
+      if (!c.length) break;
+      let tgt;
+      if (ab.k === 'blink') { tgt = c.reduce((a, b) => (a.hp / a.maxHp < b.hp / b.maxHp ? a : b)); }
+      else tgt = c.reduce((a, b) => (dist(a, u) < dist(b, u) ? a : b));
+      const allyCount = S.champs.filter(a => a.alive && a.team === u.team && dist(a, tgt) < 380).length;
+      const killable = tgt.hp < ab.power * P * 1.6 + u.dmg * 2;
+      if (enemyTowerCovering(S, u.team, tgt) && !killable) break;
+      if (ab.k === 'blink' && !killable && allyCount < 2) break;
+      u.x = tgt.x + (u.x - tgt.x) * 0.15; u.y = tgt.y + (u.y - tgt.y) * 0.15;
+      let dmg = ab.power * P;
+      if (ab.execute && tgt.hp / tgt.maxHp < 0.4) dmg *= 2;
+      const before = tgt.hp;
+      damage(S, u, tgt, dmg, true);
+      if (ab.stun) tgt.stunT = Math.max(tgt.stunT, ab.stun);
+      if (ab.heal) heal(S, u, u, (before - Math.max(0, tgt.hp)) * ab.heal);
+      addFx(S, { k: 'dash', x: u.x, y: u.y, team: u.team, label: ab.name });
+      used = true;
+      break;
+    }
+    case 'nuke': case 'field': {
+      const c = enemyNear(ab.range);
+      if (!c.length) break;
+      let best = null, bn = 0;
+      for (const e of c) { const n = c.filter(o => dist(o, e) <= ab.radius).length; if (n > bn) { bn = n; best = e; } }
+      if (ab.k === 'nuke') {
+        for (const e of S.units) if (e.alive && e.team !== u.team && (e.kind === 'champ' || e.kind === 'minion') && dist(e, best) <= ab.radius) damage(S, u, e, ab.power * P, true);
+      } else {
+        S.effects.push({ k: 'field', x: best.x, y: best.y, r: ab.radius, team: u.team, src: u, dps: ab.power * P, until: S.time + ab.dur });
+      }
+      addFx(S, { k: 'ring', x: best.x, y: best.y, r: ab.radius, team: u.team, label: ab.name, fill: true });
+      used = true;
+      break;
+    }
+    case 'bolt': {
+      const c = enemyNear(ab.range);
+      if (!c.length) break;
+      const tgt = c.reduce((a, b) => (dist(a, u) < dist(b, u) ? a : b));
+      damage(S, u, tgt, ab.power * P, true);
+      addFx(S, { k: 'shot', x: u.x, y: u.y, tx: tgt.x, ty: tgt.y, team: u.team, ranged: true, big: true });
+      used = true;
+      break;
+    }
+    case 'root': {
+      const c = enemyNear(ab.range);
+      if (!c.length) break;
+      const tgt = c.reduce((a, b) => (dist(a, u) < dist(b, u) ? a : b));
+      const hits = ab.aoe ? c.filter(e => dist(e, tgt) <= ab.aoe) : [tgt];
+      for (const e of hits) { damage(S, u, e, ab.power * P, true); e.rootT = Math.max(e.rootT, ab.dur); }
+      addFx(S, { k: 'ring', x: tgt.x, y: tgt.y, r: ab.aoe || 22, team: u.team, label: ab.name });
+      used = true;
+      break;
+    }
+    case 'rapid': {
+      if (enemyNear(u.range + 40).length) { u.rapidT = ab.dur; addFx(S, { k: 'ring', x: u.x, y: u.y, r: 24, team: u.team, label: ab.name }); used = true; }
+      break;
+    }
+    case 'heal': {
+      const hurt = allies().filter(a => dist(a, u) <= ab.radius && a.hp / a.maxHp < 0.7);
+      if (hurt.length && (enemies.length || hurt.length >= 2)) {
+        for (const a of allies()) if (dist(a, u) <= ab.radius) heal(S, u, a, ab.power * P);
+        addFx(S, { k: 'ring', x: u.x, y: u.y, r: ab.radius, team: u.team, label: ab.name, heal: true });
+        used = true;
+      }
+      break;
+    }
+    case 'shield': {
+      if (!enemies.length) break;
+      const al = allies().filter(a => dist(a, u) <= ab.range && a.hp / a.maxHp < 0.75);
+      if (al.length) {
+        const tgt = al.reduce((a, b) => (a.hp / a.maxHp < b.hp / b.maxHp ? a : b));
+        tgt.shield += ab.power * P;
+        addFx(S, { k: 'ring', x: tgt.x, y: tgt.y, r: 20, team: u.team, label: ab.name, heal: true });
+        used = true;
+      }
+      break;
+    }
+  }
+  if (used) { u.abCd = ab.cd; u.lastAbility = S.time; }
+}
+
+function minionThink(S, m) {
+  // target: nearest enemy minion, else champion, else structure within aggro
+  let tgt = null, bd = 115;
+  for (const e of S.units) {
+    if (!e.alive || e.team === m.team || e.kind === 'mon') continue;
+    if (e.kind === 'champ' || e.kind === 'minion') {
+      const d = dist(m, e) - (e.kind === 'champ' ? 25 : 0);
+      if (d < bd) { bd = d; tgt = e; }
+    }
+  }
+  if (!tgt) for (const s of S.units) if ((s.kind === 'tower' || s.kind === 'core') && s.alive && s.team !== m.team && structureVulnerable(S, s) && dist(m, s) < 160) { tgt = s; break; }
+  if (tgt) {
+    if (dist(m, tgt) <= m.range + (tgt.r || 5) + m.r) {
+      if (m.atkCd <= 0) { m.atkCd = 1 / m.as; damage(S, m, tgt, m.dmg * (tgt.kind === 'champ' ? 0.6 : tgt.kind === 'minion' ? 1 : 1.7), false); }
+    } else moveTo(S, m, tgt.x, tgt.y);
+    return;
+  }
+  // walk the lane
+  const s = teamParam(m.team, m.lane, m.x, m.y);
+  // if a blocking enemy tower (not vulnerable) — inner towers protected: just walk; they'll stop on aggro
+  const p = teamPos(m.team, m.lane, Math.min(1, s + 0.05));
+  moveTo(S, m, p.x, p.y);
+}
+
+function structureThink(S, s) {
+  if (s.atkCd > 0) return;
+  let tgt = null;
+  if (s.aggro && s.aggro.alive && s.aggroUntil > S.time && dist(s, s.aggro) <= s.range) tgt = s.aggro;
+  if (!tgt) { let bd = s.range; for (const m of S.units) if (m.kind === 'minion' && m.alive && m.team !== s.team) { const d = dist(m, s); if (d <= bd) { bd = d; tgt = m; } } }
+  if (!tgt) { let bd = s.range; for (const c of S.champs) if (c.alive && c.team !== s.team) { const d = dist(c, s); if (d <= bd) { bd = d; tgt = c; } } }
+  if (!tgt) return;
+  s.atkCd = 1;
+  const dmg = tgt.kind === 'champ' ? s.dmg * (1 + S.time / 500) : s.dmg * 0.9 + 60;
+  damage(S, s, tgt, dmg, false);
+  addFx(S, { k: 'shot', x: s.x, y: s.y, tx: tgt.x, ty: tgt.y, team: s.team, ranged: true, tower: true });
+}
+
+function monThink(S, m) {
+  if (!m.alive) { if (S.time >= m.spawnAt) { m.alive = true; m.hp = m.base * (1 + S.time / 400); m.maxHp = m.hp; m.hitBy = {}; log(S, 'spawn', `The ${m.name} has appeared`, { x: m.x, y: m.y, obj: m.type }); } return; }
+  // regen when nobody is around
+  const atk = S.champs.filter(c => c.alive && dist(c, m) < 220);
+  if (!atk.length) { m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.05 * DT); return; }
+  if (m.atkCd > 0) return;
+  // hit the champion that hit it most recently
+  let tgt = null, bt = -1;
+  for (const c of atk) { const h = m.hitBy[c.uid]; if (h != null && h > bt && dist(c, m) < m.range + 120) { bt = h; tgt = c; } }
+  if (!tgt) return;
+  m.atkCd = 1.2;
+  if (dist(tgt, m) <= m.range + 60) { damage(S, m, tgt, m.dmg * (1 + S.time / 200), false); addFx(S, { k: 'shot', x: m.x, y: m.y, tx: tgt.x, ty: tgt.y, team: -1, ranged: false }); }
+}
+
+function step(S) {
+  if (S.over) return;
+  S.time = Math.round((S.time + DT) * 10) / 10; S.tick++;
+  // save previous positions for render interpolation
+  for (const u of S.units) { if (u.px != null) { u.px = u.x; u.py = u.y; } }
+  // waves
+  if (S.time >= S.nextWave) { spawnWave(S); S.nextWave += 10; }
+  // decision point once a second
+  if (S.tick % 10 === 0) { teamThink(S, 0); teamThink(S, 1); }
+  // timers
+  for (const u of S.units) {
+    if (!u.alive) continue;
+    if (u.atkCd > 0) u.atkCd -= DT;
+    if (u.kind === 'champ') {
+      if (u.abCd > 0) u.abCd -= DT; if (u.stunT > 0) u.stunT -= DT; if (u.rootT > 0) u.rootT -= DT; if (u.rapidT > 0) u.rapidT -= DT; if (u.tauntT > 0) u.tauntT -= DT;
+      if (u.shield > 0) u.shield = Math.max(0, u.shield - u.maxHp * 0.02 * DT);
+    }
+  }
+  // income + levels
+  for (const u of S.champs) {
+    const jg = u.role === 'Jungle' && S.teams[u.team].mode === 'lane' && !S.teams[u.team].gankLane;
+    const lan = S.time < 75 ? 0.6 + u.st.LAN / 125 : 1;
+    u.gold += (3 + (jg ? 4.5 : 0)) * DT * lan; u.xp += (1.6 + (jg ? 3.2 : 0)) * DT * lan; u.lanGold += (3 + (jg ? 4.5 : 0)) * DT * (lan - 1);
+    let lv = false; while (u.level < 13 && u.xp >= XP_FOR(u.level + 1)) { u.level++; lv = true; }
+    if (S.tick % 10 === 0 || lv) refreshStats(S, u);
+    if (!u.alive && S.time >= u.respawnAt) { u.alive = true; u.x = u.px = BASE[u.team].x; u.y = u.py = BASE[u.team].y; u.hp = u.maxHp; u.hitBy = {}; }
+    if (u.alive && dist(u, BASE[u.team]) < 80) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.18 * DT); }
+  }
+  // monsters
+  monThink(S, S.mons.warden); monThink(S, S.mons.colossus);
+  // AI
+  const order = S.tick % 2 ? S.units.slice().reverse() : S.units;
+  for (const u of order) {
+    if (!u.alive || S.over) continue;
+    if (u.kind === 'champ') champThink(S, u);
+    else if (u.kind === 'minion') minionThink(S, u);
+    else if (u.kind === 'tower' || u.kind === 'core') structureThink(S, u);
+  }
+  for (const m of Object.values(S.mons)) if (m.alive) { m.atkCd -= DT; }
+  // ground effects
+  S.effects = S.effects.filter(f => f.until > S.time);
+  for (const f of S.effects) for (const e of S.units) if (e.alive && e.team !== f.team && (e.kind === 'champ' || e.kind === 'minion') && dist(e, f) <= f.r) damage(S, f.src, e, f.dps * DT, true);
+  // champion separation (cosmetic)
+  const cs = S.champs.filter(u => u.alive);
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+    const a = cs[i], b = cs[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 0 && d < 16) { const k = (16 - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
+  }
+  // clean up
+  if (S.tick % 20 === 0) S.units = S.units.filter(u => u.alive || u.kind !== 'minion');
+  S.fx = S.fx.filter(f => S.time - f.t < 0.8);
+  if (S.openFight && S.time - S.openFight.last >= 7) closeFight(S);
+  if (S.tick % 50 === 0) S.goldHist.push({ t: S.time, d: goldDiff(S) });
+  // Sudden death safety net.
+  if (S.time >= 420 && !S.over) {
+    const score = t => S.teams[t].towers * 600 + S.teams[t].kills * 150 + champsOf(S, t).reduce((a, c) => a + c.gold, 0);
+    S.over = true; S.winner = score(0) >= score(1) ? 0 : 1; S.byPoints = true;
+    log(S, 'end', `Time limit: ${S.teams[S.winner].name} wins on points`, { team: S.winner });
+  }
+  if (S.over) { closeFight(S); S.goldHist.push({ t: S.time, d: goldDiff(S) }); }
+}
+
+function coachCall(S, t, type) {
+  const T = S.teams[t];
+  if (T.callsLeft <= 0 || S.over) return false;
+  T.callsLeft--; T.call = { type, until: S.time + (type === 'objective' ? 22 : 15) };
+  if (type === 'objective') T.objCommit = null;
+  if (type === 'retreat') for (const c of champsOf(S, t)) if (c.alive && c.hp / c.maxHp < 0.8) c.retreating = true;
+  const label = { fight: 'Group up and fight', objective: 'Take the next objective', retreat: 'Fall back and reset' }[type];
+  log(S, 'call', `${T.name} coach: “${label}”`, { team: t });
+  return true;
+}
+
+function runToEnd(S, maxT) { while (!S.over && S.time < (maxT || 1e9)) step(S); return S; }
+
+// ---------- Post-match analysis ----------
+function compProfile(picks) {
+  const cs = picks.map(id => CHAMP[id]);
+  const tags = {};
+  for (const c of cs) for (const t of c.tags) tags[t] = (tags[t] || 0) + 1;
+  return { tags, classes: cs.map(c => c.cls) };
+}
+function analyze(S, picks) {
+  const out = [];
+  const w = S.winner, l = 1 - w;
+  const W = S.teams[w], L = S.teams[l];
+  // Counter matchups in the draft
+  const cnt = t => { let n = 0; for (const a of picks[t]) for (const b of picks[1 - t]) if (counters(CHAMP[a], CHAMP[b])) n++; return n; };
+  const cw = cnt(w), cl = cnt(l);
+  if (cw !== cl) out.push({ team: cw > cl ? w : l, text: `Draft: ${S.teams[cw > cl ? w : l].name} had ${Math.max(cw, cl)} counter matchups to ${Math.min(cw, cl)}, so their hits landed 12% harder in those duels.` });
+  // Mastery and roles
+  const cs = t => champsOf(S, t);
+  const m = t => cs(t).filter(c => c.mastered).length, off = t => cs(t).filter(c => !c.onRole).length;
+  if (m(w) !== m(l)) out.push({ team: m(w) > m(l) ? w : l, text: `Mastery: ${m(w)} of ${W.name}'s players were on mastered champions, against ${m(l)} for ${L.name}.` });
+  for (const t of [0, 1]) if (off(t)) out.push({ team: 1 - t, text: `${S.teams[t].name} played ${off(t)} champion${off(t) > 1 ? 's' : ''} off-role (10% weaker): ${cs(t).filter(c => !c.onRole).map(c => `${c.def.name} as ${c.role}`).join(', ')}.` });
+  // Scaling
+  const scal = t => picks[t].filter(id => CHAMP[id].tags.includes('scaling')).length;
+  if (scal(w) > scal(l) && S.time > 210) out.push({ team: w, text: `Scaling: the game went long (${fmt(S.time)}) and ${W.name} had more late-game champions.` });
+  if (scal(l) > scal(w) && S.time < 200) out.push({ team: w, text: `Tempo: ${W.name} closed it out in ${fmt(S.time)}, before ${L.name}'s scaling picks came online.` });
+  // Objectives
+  const ow = W.objectives.length, ol = L.objectives.length;
+  if (ow !== ol) out.push({ team: ow > ol ? w : l, text: `Objectives: ${W.name} took ${ow}, ${L.name} took ${ol}.${W.objectives.includes('colossus') ? ` The Colossus gave ${W.name} the siege power to break the base.` : ''}` });
+  // Fights
+  const fw = S.fightLog.filter(f => f.w === w).length, fl = S.fightLog.filter(f => f.w === l).length;
+  if (fw + fl) out.push({ team: fw >= fl ? w : l, text: `Teamfights: ${W.name} won ${fw}, ${L.name} won ${fl}.` });
+  // Biggest swing
+  const big = S.fightLog.slice().sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
+  // Upset: winner behind on kills or gold.
+  const gEnd = goldDiff(S) * (w === 0 ? 1 : -1);
+  if (W.kills < L.kills || gEnd < -1500) out.unshift({ team: w, text: `Upset: ${W.name} were behind (${W.kills} kills to ${L.kills}${gEnd < 0 ? `, ${(-gEnd / 1000).toFixed(1)}k gold down` : ''}) but broke the core while ${L.name} were away from their base.` });
+  // Tactics
+  out.push({ team: null, text: `Tactics: ${S.teams[0].name} played ${S.teams[0].tactic.aggr} / ${S.teams[0].tactic.focus}; ${S.teams[1].name} played ${S.teams[1].tactic.aggr} / ${S.teams[1].tactic.focus}.` });
+  // MVP
+  const all = S.units.filter(u => u.kind === 'champ');
+  const score = c => c.kills * 3 + c.assists * 1.5 - c.deaths * 1.5 + c.dmgDealt / 1500 + c.healed / 1500 + (c.team === w ? 3 : 0);
+  const mvp = all.reduce((a, b) => (score(a) > score(b) ? a : b));
+  // Stat standouts: a single stat that changed the match, favouring lower-OVR players.
+  const cand = [];
+  for (const c of all) {
+    const avg = champsOf(S, c.team).reduce((x, y) => x + y.player.rating, 0) / 5;
+    const under = c.player.rating < avg ? 1.4 : 1;
+    const nm = `${c.player.name} (OVR ${c.player.rating}, ${c.def.name})`;
+    if (c.st.LAN >= 75 && c.lanGold > 60) cand.push({ team: c.team, v: c.lanGold / 150 * under, text: `${nm}: Laning ${c.st.LAN} banked ${Math.round(c.lanGold)} extra gold before 1:15.` });
+    if (c.st.TF >= 75 && c.tfDmg > 150) cand.push({ team: c.team, v: c.tfDmg / 250 * under, text: `${nm}: Teamfighting ${c.st.TF} added ${(c.tfDmg / 1000).toFixed(1)}k damage in big fights.` });
+    if (c.st.MEC >= 78 && c.mecDmg > 400) cand.push({ team: c.team, v: c.mecDmg / 500 * under, text: `${nm}: Mechanics ${c.st.MEC} added ${(c.mecDmg / 1000).toFixed(1)}k damage overall.` });
+    if (c.form > 1.04) cand.push({ team: c.team, v: (c.form - 1) * 60 * under, text: `${nm} had a hot day: ${Math.round((c.form - 1) * 100)}% above their usual level.` });
+    if (c.form < 0.96) cand.push({ team: c.team, v: (1 - c.form) * 50, text: `${nm} had an off day: ${Math.round((1 - c.form) * 100)}% below their usual level (Consistency ${c.st.CON}).` });
+  }
+  const standouts = cand.sort((x, y) => y.v - x.v).slice(0, 3);
+  return { reasons: out, mvp, bigFight: big, standouts };
+}
+function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+
+const OMM = { STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
+  makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment, createMatch, step, runToEnd, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
+if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
