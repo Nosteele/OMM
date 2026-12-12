@@ -268,59 +268,90 @@ function startTactics() {
 // ---------- Match ----------
 let staticMap = null;
 // Pixel-art battlefield: terrain is painted at 2 map units per pixel, the same pixel size as the 2x champion sprites.
+// Walls (OMM.WALLS, which also block movement in the sim) are drawn as forested cliffs: a canopy of tree crowns on
+// top and a rock face on their south side, so they read as raised ground the lanes and jungle paths wind between.
 function buildStatic() {
-  const N = 500, K = 1000 / N;
+  const M = OMM.MAP, N = M / 2, K = 2;
   const img = new ImageData(N, N), px = img.data;
-  const r = OMM.makeRng(42);
   const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const P = { g: ['#365f35', '#386236', '#345c33', '#3a6538'], tuft: '#4f8146', fl: ['#e8d36a', '#e78aa8', '#d7e3f0'],
-    dirt: ['#6e5a3c', '#76623f', '#66533a', '#7d6845'], edge: '#4b3f2c', sand: '#b9a46e', sandD: '#a08c5c',
-    deep: '#1f4c73', water: '#2a6090', foam: '#7fb7d9', stone: ['#56536a', '#5e5b73'], stoneL: '#77748d', pit: '#1c2430', rim: '#c9a23f' };
+    dirt: ['#6e5a3c', '#76623f', '#66533a', '#7d6845'], edge: '#4b3f2c', pebble: '#8f7b55', sand: '#b9a46e', sandD: '#a08c5c',
+    deep: '#1f4c73', water: '#2a6090', foam: '#7fb7d9', stone: ['#56536a', '#5e5b73'], stoneL: '#77748d', pit: '#1c2430', rim: '#c9a23f',
+    rock: ['#4a4038', '#564a40', '#3f362f'], rockL: '#6d5f50', rockD: '#2b241f', can: '#1d3a22', OL: '#120c1e', clear: ['#3d6a3a', '#41703d'] };
   const C = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, Array.isArray(v) ? v.map(hex) : hex(v)]));
-  const segD = (x, y, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - a.x - t * dx, y - a.y - t * dy); };
-  const laneD = (x, y) => { let m = 1e9; for (const l of Object.values(OMM.LANES)) for (let i = 1; i < l.length; i++) m = Math.min(m, segD(x, y, l[i - 1], l[i])); return m; };
+  const segD = (x, y, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0; return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
+  const laneD = (x, y) => { let m = 1e9; for (const l of Object.values(OMM.LANES)) for (let i = 1; i < l.length; i++) m = Math.min(m, segD(x, y, l[i - 1].x, l[i - 1].y, l[i].x, l[i].y)); return m; };
+  const E = OMM.EDGE;
+  // Signed distance to solid ground (walls and the map border): negative inside.
+  const solidD = (x, y) => { let m = Math.min(x - E, y - E, M - E - x, M - E - y); for (const w of OMM.WALLS) m = Math.min(m, segD(x, y, w.ax, w.ay, w.bx, w.by) - w.r); return m; };
   const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const set = (i, c) => { px[i * 4] = c[0]; px[i * 4 + 1] = c[1]; px[i * 4 + 2] = c[2]; px[i * 4 + 3] = 255; };
   const tint = (c, t, k) => c.map((v, j) => Math.round(v + (t[j] - v) * k));
   const teamC = [hex('#3a9cff'), hex('#ff5b3d')];
+  const camps = OMM.CAMPS.flat(), pits = Object.values(OMM.PITS);
+  const SD = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) SD[j * N + i] = solidD((i + 0.5) * K, (j + 0.5) * K);
+  const H = 7; // cliff face height in pixels
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = (i + 0.5) * K, y = (j + 0.5) * K, n = hash(i, j), idx = j * N + i;
-    const bd = OMM.BASE.map(b => Math.hypot(x - b.x, y - b.y));
-    const pd = Object.values(OMM.PITS).map(p => Math.hypot(x - p.x, y - p.y));
-    const rv = Math.abs(x - y) / Math.SQRT2, ld = laneD(x, y);
+    const x = (i + 0.5) * K, y = (j + 0.5) * K, n = hash(i, j), idx = j * N + i, sd = SD[idx];
     let c;
-    const bt = bd[0] < 125 ? 0 : bd[1] < 125 ? 1 : -1;
-    if (bt >= 0) { const t = ((i >> 3) + (j >> 3)) & 1; c = tint(C.stone[t], teamC[bt], 0.18); if ((i & 7) === 0 || (j & 7) === 0) c = tint(c, [20, 16, 30], 0.35); if (bd[bt] > 119) c = C.stoneL; }
-    else if (Math.min(...pd) < 52) { const d = Math.min(...pd); c = d > 47 ? C.rim : tint(C.pit, [0, 0, 0], n * 0.25); if (d < 47 && ((i + j) & 7) === 0 && n < 0.5) c = [38, 46, 60]; }
-    else if (ld < 23) c = C.dirt[Math.floor(n * 4)];
-    else if (ld < 26) c = C.edge;
-    else if (rv < 20) c = C.deep;
-    else if (rv < 38) c = (n < 0.12 && ((i + 2 * j) % 9 < 3)) ? C.foam : C.water;
-    else if (rv < 43) c = n < 0.5 ? C.sand : C.sandD;
-    else { c = C.g[Math.floor(n * 4)]; if (n > 0.997) c = C.fl[Math.floor(hash(j, i) * 3)]; else if (n > 0.975 && hash(j, i) < 0.5) { c = C.tuft; if (j > 0) set(idx - N, C.tuft); } }
+    if (sd < 0) {
+      // Top of the cliff: canopy floor (tree crowns are stamped on later), lit on the north-west rim.
+      const up = j > 0 ? SD[idx - N] : -1, lf = i > 0 ? SD[idx - 1] : -1;
+      c = up >= 0 || lf >= 0 ? C.tuft : sd > -2 ? C.OL : tint(C.can, [0, 0, 0], n * 0.25);
+    } else {
+      const above = j >= H ? SD[idx - H * N] : -1;
+      let face = -1; for (let k = 1; k <= H && j - k >= 0; k++) if (SD[idx - k * N] < 0) { face = k; break; }
+      if (face > 0) {
+        // Rock face under the canopy: strata, a dark base line and a highlight just below the rim.
+        c = face === 1 ? C.rockD : face === H || (j + 1 < N && SD[idx + N] >= 0 && face === H) ? C.rockD : C.rock[(Math.floor(j / 2) + (i >> 3)) % 3];
+        if (face === 2 && n < 0.6) c = C.rockL;
+        if (n > 0.93) c = C.rockD;
+        set(idx, c); continue;
+      }
+      const bd = OMM.BASE.map(b => Math.hypot(x - b.x, y - b.y));
+      const pd = Math.min(...pits.map(p => Math.hypot(x - p.x, y - p.y)));
+      const rv = Math.abs(x - y) / Math.SQRT2, ld = laneD(x, y);
+      const bt = bd[0] < 230 ? 0 : bd[1] < 230 ? 1 : -1;
+      if (bt >= 0) {
+        const t = ((i >> 3) + (j >> 3)) & 1; c = tint(C.stone[t], teamC[bt], 0.18); if ((i & 7) === 0 || (j & 7) === 0) c = tint(c, [20, 16, 30], 0.35);
+        if (bd[bt] > 223) c = C.stoneL;
+        if (bd[bt] < 46) c = bd[bt] > 41 ? C.rim : tint(C.water, teamC[bt], 0.35); // fountain
+      }
+      else if (pd < 72) { c = pd > 66 ? C.rim : tint(C.pit, [0, 0, 0], n * 0.25); if (pd < 66 && ((i + j) & 7) === 0 && n < 0.5) c = [38, 46, 60]; }
+      else if (ld < 52) { c = C.dirt[Math.floor(n * 4)]; if (n > 0.985) c = C.pebble; }
+      else if (ld < 56) c = C.edge;
+      else if (rv < 22) c = C.deep;
+      else if (rv < 44) c = (n < 0.12 && ((i + 2 * j) % 9 < 3)) ? C.foam : C.water;
+      else if (rv < 50) c = n < 0.5 ? C.sand : C.sandD;
+      else if (camps.some(p => Math.hypot(x - p.x, y - p.y) < 46)) c = C.clear[Math.floor(n * 2)];
+      else { c = C.g[Math.floor(n * 4)]; if (n > 0.997) c = C.fl[Math.floor(hash(j, i) * 3)]; else if (n > 0.975 && hash(j, i) < 0.5) { c = C.tuft; if (j > 0 && SD[idx - N] >= 0) set(idx - N, C.tuft); } }
+      // Soft shadow cast on the ground just south-east of a cliff.
+      if (above < 0 || (j >= H + 3 && SD[idx - (H + 3) * N] < 0)) c = tint(c, [0, 0, 0], 0.28);
+    }
     set(idx, c);
   }
-  // Trees fill the jungle, kept clear of lanes, river, bases, pits and camps.
-  const camps = OMM.CAMPS.flat();
-  const okTree = (x, y) => laneD(x, y) > 52 && Math.abs(x - y) / Math.SQRT2 > 70 && OMM.BASE.every(b => Math.hypot(x - b.x, y - b.y) > 170)
-    && Object.values(OMM.PITS).every(p => Math.hypot(x - p.x, y - p.y) > 95) && camps.every(p => Math.hypot(x - p.x, y - p.y) > 60) && x > 30 && y > 30 && x < 970 && y < 970;
-  const trees = [];
-  for (let k = 0; k < 900 && trees.length < 75; k++) { const x = r() * 1000, y = r() * 1000; if (okTree(x, y) && trees.every(t => Math.hypot(t.x - x, t.y - y) > 46)) trees.push({ x, y }); }
-  trees.sort((a, b) => a.y - b.y);
-  const TD = hex('#1f3d24'), TM = hex('#2c5430'), TL = hex('#41743f'), TR = hex('#5a3d24'), OL = hex('#120c1e');
-  for (const t of trees) {
-    const cx = Math.round(t.x / K), cy = Math.round(t.y / K), R = 7 + Math.floor(hash(cx, cy) * 3);
-    for (let dy = -R - 1; dy <= R + 6; dy++) for (let dx = -R - 1; dx <= R + 1; dx++) {
-      const i = cx + dx, j = cy + dy; if (i < 0 || j < 0 || i >= N || j >= N) continue;
-      const d = Math.hypot(dx, dy * 1.1), trunk = Math.abs(dx) <= 1 && dy > R - 3 && dy <= R + 4;
-      if (d <= R) set(j * N + i, d > R - 1.5 && dy > 0 ? TD : (dx + dy < -R * 0.5 ? TL : (hash(i, j) < 0.15 ? TD : TM)));
-      else if (trunk) set(j * N + i, TR);
-      else if (d <= R + 1 && dy < R - 2) set(j * N + i, OL);
+  // Tree crowns on every cliff top, back to front.
+  const TD = hex('#1f3d24'), TM = hex('#2c5430'), TL = hex('#41743f'), TH = hex('#5b8f4f');
+  const crowns = [];
+  for (let j = 4; j < N; j += 9) for (let i = 4; i < N; i += 9) {
+    const ci = i + Math.floor(hash(i, j) * 6) - 3, cj = j + Math.floor(hash(j, i) * 6) - 3;
+    if (ci < 0 || cj < 0 || ci >= N || cj >= N) continue;
+    const sd = SD[cj * N + ci]; if (sd < -5) crowns.push({ ci, cj, R: 6 + Math.floor(hash(ci, cj) * 4) });
+  }
+  crowns.sort((a, b) => a.cj - b.cj);
+  for (const t of crowns) {
+    for (let dy = -t.R - 1; dy <= t.R + 1; dy++) for (let dx = -t.R - 1; dx <= t.R + 1; dx++) {
+      const i = t.ci + dx, j = t.cj + dy; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      if (SD[j * N + i] > 1) continue; // crowns stay on the cliff top
+      const d = Math.hypot(dx, dy * 1.1);
+      if (d <= t.R) set(j * N + i, d > t.R - 1.5 && dy > 0 ? TD : dx + dy < -t.R * 0.9 ? TH : dx + dy < -t.R * 0.4 ? TL : hash(i, j) < 0.12 ? TD : TM);
+      else if (d <= t.R + 1 && dy >= 0) set(j * N + i, C.OL);
     }
   }
   const lo = document.createElement('canvas'); lo.width = lo.height = N; lo.getContext('2d').putImageData(img, 0, 0);
-  const c = document.createElement('canvas'); c.width = c.height = 1000;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(lo, 0, 0, 1000, 1000);
+  const c = document.createElement('canvas'); c.width = c.height = M;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(lo, 0, 0, M, M);
   return c;
 }
 const face = new Map();
@@ -332,8 +363,67 @@ function hpBar(g, x, y, w, frac, col, shieldFrac) {
   g.fillStyle = col; g.fillRect(x - w / 2, y, w * Math.max(0, frac), 5);
   if (shieldFrac > 0) { g.fillStyle = '#ffffffcc'; g.fillRect(x - w / 2 + w * Math.max(0, frac), y, Math.min(w * (1 - frac), w * shieldFrac), 5); }
 }
-function draw(g, S, a) {
+// ---------- Camera ----------
+// The map is bigger than one screen: by default the camera follows the action (the biggest group of champions,
+// weighted toward fights) and a minimap in the corner shows the whole map. "Whole map" zooms out to everything.
+// Tapping the minimap looks there for a few seconds. All of this is presentation; the sim never sees it.
+const FOLLOW_V = 1000, cam = { x: OMM.BASE[0].x + 330, y: OMM.BASE[0].y - 330, v: FOLLOW_V, whole: false, lookUntil: 0, lx: 0, ly: 0, fx: 0, fy: 0 };
+const MINI = 230, MINI_PAD = 14;
+function actionFocus(S, prev) {
+  const al = S.champs.filter(c => c.alive);
+  if (!al.length) return { x: OMM.MAP / 2, y: OMM.MAP / 2 };
+  let best = al[0], bs = -1;
+  for (const c of al) {
+    let sc = 0;
+    for (const o of al) { const d = Math.hypot(o.x - c.x, o.y - c.y); if (d < 380) sc += o.team === c.team ? 1 : 2.5; }
+    if (c.hp < c.maxHp * 0.6) sc += 0.5;
+    if (prev && Math.hypot(c.x - prev.x, c.y - prev.y) < 320) sc += 2; // stay on the current scene unless another is clearly bigger
+    if (sc > bs) { bs = sc; best = c; }
+  }
+  let x = 0, y = 0, n = 0;
+  for (const o of al) if (Math.hypot(o.x - best.x, o.y - best.y) < 420) { x += o.x; y += o.y; n++; }
+  for (const m of Object.values(S.mons)) if (m.alive && m.hp < m.maxHp && Math.hypot(m.x - best.x, m.y - best.y) < 420) { x += m.x * 2; y += m.y * 2; n += 2; }
+  return { x: x / n, y: y / n };
+}
+function updateCam(S, dt, snap) {
+  const M = OMM.MAP, wantV = cam.whole ? M : FOLLOW_V;
+  let tx = M / 2, ty = M / 2;
+  if (!cam.whole) {
+    if (performance.now() < cam.lookUntil) { tx = cam.lx; ty = cam.ly; }
+    else { const f = actionFocus(S, cam.fx ? { x: cam.fx, y: cam.fy } : null); cam.fx = f.x; cam.fy = f.y; tx = f.x; ty = f.y; }
+  }
+  const k = snap ? 1 : Math.min(1, dt * 2.2);
+  cam.v += (wantV - cam.v) * k; if (Math.abs(cam.v - wantV) < 1) cam.v = wantV;
+  cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  const h = cam.v / 2;
+  cam.x = Math.max(h, Math.min(M - h, cam.x)); cam.y = Math.max(h, Math.min(M - h, cam.y));
+}
+let miniMap = null;
+function drawMinimap(g, S, W) {
+  if (!miniMap) { miniMap = document.createElement('canvas'); miniMap.width = miniMap.height = MINI; const m = miniMap.getContext('2d'); m.imageSmoothingEnabled = true; m.drawImage(staticMap, 0, 0, MINI, MINI); }
+  const x0 = W - MINI - MINI_PAD, y0 = W - MINI - MINI_PAD, k = MINI / OMM.MAP;
+  g.fillStyle = '#0d1118cc'; g.fillRect(x0 - 4, y0 - 4, MINI + 8, MINI + 8);
+  g.drawImage(miniMap, x0, y0);
+  for (const s of S.units) if ((s.kind === 'tower' || s.kind === 'core') && s.alive) { g.fillStyle = TEAM_COL[s.team]; const r = s.kind === 'core' ? 6 : 4; g.fillRect(x0 + s.x * k - r, y0 + s.y * k - r, r * 2, r * 2); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.strokeRect(x0 + s.x * k - r, y0 + s.y * k - r, r * 2, r * 2); }
+  for (const m of Object.values(S.mons)) if (m.alive) { g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(x0 + m.x * k, y0 + m.y * k, 5, 0, 7); g.fill(); }
+  for (const c of S.champs) if (c.alive) { g.fillStyle = TEAM_COL[c.team]; g.beginPath(); g.arc(x0 + c.x * k, y0 + c.y * k, 6, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }
+  g.strokeStyle = '#ffffffcc'; g.lineWidth = 2; g.strokeRect(x0 + (cam.x - cam.v / 2) * k, y0 + (cam.y - cam.v / 2) * k, cam.v * k, cam.v * k);
+}
+// Tapping the minimap looks at that spot for 6 seconds (the camera then goes back to following the action).
+$('map').addEventListener('pointerdown', e => {
+  if (cam.whole || !S) return;
+  const r = e.currentTarget.getBoundingClientRect(), W = e.currentTarget.width, sx = (e.clientX - r.left) / r.width * W, sy = (e.clientY - r.top) / r.height * W;
+  const x0 = W - MINI - MINI_PAD, y0 = W - MINI - MINI_PAD;
+  if (sx < x0 || sy < y0 || sx > x0 + MINI || sy > y0 + MINI) return;
+  cam.lx = (sx - x0) / MINI * OMM.MAP; cam.ly = (sy - y0) / MINI * OMM.MAP; cam.lookUntil = performance.now() + 6000; buzz('light');
+});
+// view: { x, y, v } = the map point at the centre of the canvas and how many map units fit across it.
+function draw(g, S, a, view, mini) {
   if (!staticMap) staticMap = buildStatic();
+  const W = g.canvas.width; view = view || { x: OMM.MAP / 2, y: OMM.MAP / 2, v: OMM.MAP };
+  const k = W / view.v;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120c1e'; g.fillRect(0, 0, W, g.canvas.height);
+  g.setTransform(k, 0, 0, k, Math.round(-(view.x - view.v / 2) * k), Math.round(-(view.y - view.v / 2) * k));
   g.imageSmoothingEnabled = false;
   g.drawImage(staticMap, 0, 0);
   const now = S.time + a * DT;
@@ -465,6 +555,8 @@ function draw(g, S, a) {
       g.globalAlpha = 1 - age / 0.8; g.strokeStyle = '#ffb347'; g.lineWidth = 6; g.beginPath(); g.arc(f.x, f.y, (f.big ? 80 : 40) + age * 120, 0, 7); g.stroke(); g.globalAlpha = 1;
     }
   }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (mini) drawMinimap(g, S, W);
 }
 
 function newMatchState() {
@@ -476,6 +568,7 @@ function startMatch(isReplay) {
   replaying = !!isReplay;
   if (!isReplay) { matchSeed = EMBED ? EMBED.seed : Math.floor(rng() * 2 ** 31); calls = []; }
   S = newMatchState(); feedSeen = 0; $('feed').innerHTML = ''; resultShown = false; paused = false; speed = 1; acc = 0;
+  cam.lookUntil = 0; cam.fx = 0; updateCam(S, 0, true);
   renderSpeed(); show('s-match'); updatePanel();
   last = performance.now(); requestAnimationFrame(frame);
 }
@@ -503,7 +596,8 @@ function frame(now) {
       OMM.step(S); oppCoach(); acc -= DT; n++;
     }
   }
-  draw($('map').getContext('2d'), S, S.over ? 1 : Math.min(1, acc / DT));
+  updateCam(S, dt, false);
+  draw($('map').getContext('2d'), S, S.over ? 1 : Math.min(1, acc / DT), cam, !cam.whole && cam.v < OMM.MAP * 0.85);
   if (now - lastUi > 200) { lastUi = now; updatePanel(); }
   if (S.over && !resultShown) { resultShown = true; updatePanel(); setTimeout(showResult, 1800); }
   requestAnimationFrame(frame);
@@ -539,12 +633,14 @@ function updatePanel() {
 }
 const SPEEDS = [['Pause', 0], ['1x', 1], ['2x', 2], ['4x', 4], ['8x', 8]];
 function renderSpeed() {
-  $('speed').innerHTML = SPEEDS.map(([l, v]) => `<button data-s="${v}" class="${(v === 0 ? paused : !paused && speed === v) ? 'on' : ''}">${l}</button>`).join('') + '<button data-s="skip">Skip to result</button>';
+  $('speed').innerHTML = SPEEDS.map(([l, v]) => `<button data-s="${v}" class="${(v === 0 ? paused : !paused && speed === v) ? 'on' : ''}">${l}</button>`).join('') + '<button data-s="skip">Skip to result</button>'
+    + `<button data-s="view" class="${cam.whole ? 'on' : ''}">Whole map</button>`;
 }
 $('speed').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; buzz('light');
   const v = b.dataset.s;
-  if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type); OMM.step(S); oppCoach(); } }
+  if (v === 'view') { cam.whole = !cam.whole; cam.lookUntil = 0; }
+  else if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type); OMM.step(S); oppCoach(); } }
   else if (+v === 0) paused = !paused; else { speed = +v; paused = false; }
   renderSpeed();
 };
@@ -643,6 +739,7 @@ if (EMBED) {
   while (d.step < OMM.DRAFT_ORDER.length) OMM.applyDraft(d, OMM.aiChoice(d, OMM.DRAFT_ORDER[d.step][1], rosters, r2));
   const P = OMM.createMatch({ seed: 99, teams: [{ name: MY, roster: rosters[0], picks: d.picks[0], tactic: { aggr: 'balanced', focus: 'teamfight' } }, { name: oppClub, roster: rosters[1], picks: d.picks[1], tactic: { aggr: 'aggressive', focus: 'teamfight' } }] });
   OMM.runToEnd(P, 52);
-  const hc = $('heroMap'); const g = hc.getContext('2d'); g.scale(0.6, 0.6); draw(g, P, 1);
+  const hc = $('heroMap'); const f = actionFocus(P, null), h = FOLLOW_V / 2;
+  draw(hc.getContext('2d'), P, 1, { x: Math.max(h, Math.min(OMM.MAP - h, f.x)), y: Math.max(h, Math.min(OMM.MAP - h, f.y)), v: FOLLOW_V });
 }
 }
