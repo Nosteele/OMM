@@ -13,6 +13,6 @@ for (const id of ids.slice(0, 200)) {
 const uniq = new Set(ids.map(id => key(id, { age: 24 })));
 check(uniq.size > ids.length * 0.99, `distinct faces: ${uniq.size}/${ids.length}`);
 const skins = new Set(ids.map(id => P.traits(id, 24).skin[0]));
-check(skins.size === 8, 'all 8 skin tones used');
+check(skins.size === P.SKIN_TONES, `all ${P.SKIN_TONES} skin tones used`);
 console.log(fail ? `${fail} failures` : `ok: ${uniq.size}/${ids.length} distinct faces`);
 process.exit(fail ? 1 : 0);
