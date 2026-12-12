@@ -747,12 +747,39 @@ function updatePanel() {
 const SPEEDS = [['Pause', 0], ['1x', 1], ['2x', 2], ['4x', 4], ['8x', 8]];
 function renderSpeed() {
   $('speed').innerHTML = SPEEDS.map(([l, v]) => `<button data-s="${v}" class="${(v === 0 ? paused : !paused && speed === v) ? 'on' : ''}">${l}</button>`).join('') + '<button data-s="skip">Skip to result</button>'
-    + `<button data-s="view" class="${cam.whole ? 'on' : ''}">Whole map</button>`;
+    + `<button data-s="view" class="${cam.whole ? 'on' : ''}">Whole map</button>`
+    + `<button data-s="full" class="${full ? 'on' : ''}" aria-pressed="${full}">${full ? 'Exit fullscreen' : 'Fullscreen'}</button>`;
 }
+// ---------- Fullscreen ----------
+// Fills the screen with the scoreboard, map, controls and cards. Inside the app (this page sits in the shell's frame)
+// the shell does the real work: it hides its own bar and asks the browser for fullscreen where it can. iPhone Safari
+// has no Fullscreen API for pages, so there (and in the home-screen app) the CSS layout alone hides everything else.
+let full = false, ownFs = false;
+const shellFull = (() => { try { return window.parent !== window && typeof window.parent.OMM_FULLSCREEN === 'function' ? window.parent.OMM_FULLSCREEN : null; } catch (e) { return null; } })();
+function setFull(on, fromOutside) {
+  full = !!on; document.body.classList.toggle('bc-full', full); renderSpeed();
+  if (!fromOutside) {
+    if (shellFull) { try { shellFull(full); } catch (e) {} }
+    else {
+      const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement, ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (full && rq && !fsEl) { try { const pr = rq.call(el); ownFs = true; if (pr && pr.catch) pr.catch(() => { ownFs = false; }); } catch (e) { ownFs = false; } }
+      else if (!full && fsEl && ex) { ownFs = false; try { ex.call(document); } catch (e) {} }
+    }
+  }
+  if (S) { lastUi = 0; }
+}
+// The shell (or Esc / the system's own exit) can end fullscreen from outside.
+window.OMM_SET_FULL = on => setFull(on, true);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  if (!(document.fullscreenElement || document.webkitFullscreenElement) && ownFs) { ownFs = false; if (full) setFull(false, true); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && full && !ownFs) setFull(false); });
 $('speed').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; buzz('light');
   const v = b.dataset.s;
   if (v === 'view') { cam.whole = !cam.whole; cam.lookUntil = 0; }
+  else if (v === 'full') { setFull(!full); return; }
   else if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type); OMM.step(S); oppCoach(); } }
   else if (+v === 0) paused = !paused; else { speed = +v; paused = false; }
   renderSpeed();
@@ -761,6 +788,7 @@ for (const b of document.querySelectorAll('[data-call]')) b.onclick = () => { bu
 
 // ---------- Result ----------
 function showResult() {
+  if (full) setFull(false);
   if (!replaying) bumpPlayed();
   showPlayed();
   const win = S.winner === 0;
