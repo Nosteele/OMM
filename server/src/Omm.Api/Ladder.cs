@@ -36,7 +36,7 @@ public static class Ladder
     public const int Bottom = 6;   // Open
     public static readonly string[] TierNames = ["Apex", "Premier", "Elite", "Pro", "Challenger", "Contender", "Open"];
 
-    // Coins. Tier income is paid at each Split rollover; wages are a quarter of a Season's wage per Split.
+    // Coins. Every Split rollover (Sunday) pays tier income and the place payout, and takes each player's weekly wage.
     public static readonly int[] TierIncome = [6000, 5000, 4100, 3300, 2600, 2000, 1500];
     public static readonly int[] WinCoins = [300, 260, 220, 190, 160, 130, 100];
     public static readonly int[] ChampionPayout = [6000, 5000, 4200, 3500, 2900, 2400, 2000];

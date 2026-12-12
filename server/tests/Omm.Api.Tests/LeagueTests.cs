@@ -31,7 +31,7 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
     {
         foreach (var role in Roles)
         {
-            var page = (await http.GetFromJsonAsync<Page<PlayerSummary>>($"/api/free-agents?role={role}&maxWage=700&sort=handle&limit=1&offset={offset}", Json))!;
+            var page = (await http.GetFromJsonAsync<Page<PlayerSummary>>($"/api/free-agents?role={role}&maxWage=175&sort=handle&limit=1&offset={offset}", Json))!;
             var res = await http.PostAsJsonAsync($"/api/clubs/{club.Id}/signings", new { playerId = page.Items[0].Id, seasons = 1 });
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         }
@@ -125,7 +125,8 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
             var draft = input["draft"]!.AsArray();
             var first = draft.First(d => (int)d!["team"]! == t && (string?)d["kind"] == "pick")!;
             var before = draft.TakeWhile(d => d != first).Select(d => (string?)d!["id"]).ToHashSet();
-            if (before.Contains("pell")) Assert.EndsWith(" priority", (string)first["why"]!);   // Pell banned or taken: the plan moves on
+            // Pell banned or taken: the plan moves on (to its next priority, or to the AI if Galefinch is gone too)
+            if (before.Contains("pell")) Assert.Matches("( priority|^plan fallback)$", (string)first["why"]!);
             else
             {
                 Assert.Equal("Support priority", (string)first["why"]!);
@@ -139,7 +140,11 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.True(winCredits > 0);
 
         // ---- Sunday 23:00 rollover: payouts, one champion up from Premier, Apex's 7th and 8th down, next week drawn.
+        var bill = (await http.GetFromJsonAsync<ClubInfo>($"/api/clubs/{clubs[1].Id}", Json))!.WageBill;
         await Clock(Week1.AddDays(7).AddHours(1));
+        // Wages are per week: Sunday takes the whole weekly wage bill, once.
+        var wageRows = (await Get($"/api/clubs/{clubs[1].Id}/history"))["ledger"]!.AsArray().Where(e => ((string)e!["reason"]!).StartsWith("Wages")).ToList();
+        Assert.Equal(-bill, (int)Assert.Single(wageRows)!["amount"]!);
         var results = new List<JsonNode>();
         foreach (var c in clubs) results.AddRange((await Get($"/api/clubs/{c.Id}/history"))["splits"]!.AsArray()!);
         Assert.Equal(10, results.Count);

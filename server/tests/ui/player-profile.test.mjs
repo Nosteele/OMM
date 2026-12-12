@@ -18,7 +18,7 @@ async function api(path, body) {
 async function clubWithAFriendly() {
   let club = await api('/clubs', { name: `UI prof ${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}` });
   for (const role of ROLES) {
-    const p = (await api(`/free-agents?role=${role}&maxWage=420&sort=wage&dir=desc&limit=20`)).items[Math.floor(Math.random() * 20)];
+    const p = (await api(`/free-agents?role=${role}&maxWage=105&sort=wage&dir=desc&limit=20`)).items[Math.floor(Math.random() * 20)];
     club = await api(`/clubs/${club.id}/signings`, { playerId: p.id, seasons: 1 });
   }
   const m = await api(`/clubs/${club.id}/matches`, { mode: 'cpu' });

@@ -186,7 +186,7 @@ async function call(path, opts = {}) {
 async function clubAtDraftStep(tag) {
   const c = await call('/clubs', { method: 'POST', body: JSON.stringify({ name: uniq(tag) }) });
   for (const role of ['Top', 'Jungle', 'Mid', 'Carry', 'Support']) {
-    const list = await call(`/free-agents?role=${role}&maxWage=1500&sort=ovr&limit=10`);
+    const list = await call(`/free-agents?role=${role}&maxWage=375&sort=ovr&limit=10`);
     for (const p of list.items || list.players || list) {
       try { await call(`/clubs/${c.id}/signings`, { method: 'POST', body: JSON.stringify({ playerId: p.id, seasons: 1 }) }); break; } catch { }
     }
