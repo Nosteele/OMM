@@ -102,6 +102,7 @@
   .wbar > i { display: block; height: 100%; background: var(--good); }
   .grow { display: grid; grid-template-columns: 6px 32px 1fr auto; gap: 9px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .grow .wl { display: block; width: 6px; align-self: stretch; min-height: 32px; }
+  .crow.tap { cursor: pointer; } .crow.tap:active { background: var(--panel2); }
   .grow.tap { cursor: pointer; } .grow.tap:active { background: var(--panel2); }
   .itm { display: inline-block; font-size: 10px; color: var(--dim); background: var(--bg); border: 1px solid var(--line); padding: 0 4px; margin: 2px 2px 0 0; border-radius: 2px; }
   .itm.t3 { color: var(--warn); border-color: #6b5420; }
@@ -147,7 +148,7 @@
   .brand { font-weight: 800; letter-spacing: .04em; }
   .brand span { color: var(--dim); font-weight: 500; margin-left: 6px; }
   nav.tabbar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 460px; z-index: 10;
-    display: grid; grid-template-columns: repeat(4, 1fr); background: var(--panel); border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(5, 1fr); background: var(--panel); border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom); }
   nav.tabbar button { border: 0; border-radius: 0; background: none; padding: 10px 4px 9px; color: var(--dim); font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
   nav.tabbar button svg { width: 22px; height: 22px; }
@@ -247,7 +248,7 @@
   .dp-pick { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
   .dp-pick-in { width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto; background: var(--panel); border-radius: 16px 16px 0 0; padding: 14px; border-top: 1px solid var(--line); }
   .dp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-  .dp-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; text-align: center; }
+  .dp-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; text-align: center; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .dp-cell .sub { font-size: 11px; }
   .dp-tagline { font-size: 10px; color: var(--dim); }
   .dp-tagline.good { color: var(--good); font-weight: 600; }
@@ -316,6 +317,8 @@
     <div class="pad" id="leagueBody"><div class="sub">Loading…</div></div>
   </div>
 
+  <div id="champsView" class="view" hidden></div>
+
   <div id="matchView" class="view" hidden>
     <div class="pad" id="lobby">
       <div class="card mode">
@@ -342,6 +345,7 @@
   <button data-view="team" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Team</button>
   <button data-view="fa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg>Free agents</button>
   <button data-view="league"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/></svg>League</button>
+  <button data-view="champs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h6a2 2 0 012 2v14a2 2 0 00-2-2H4zM20 4h-6a2 2 0 00-2 2v14a2 2 0 012-2h6z"/></svg>Champions</button>
   <button data-view="match"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg>Match</button>
 </nav>
 
@@ -353,6 +357,9 @@
 <script src="/haptics.js"></script>
 <script src="/sprites.js"></script>
 <script src="portraits.js"></script>
+<script src="/anims.js"></script>
+<script src="/item-icons.js"></script>
+<script src="/champion-guide.js"></script>
 <script>
 // Thin client: every read and write goes through the API. The server enforces all rules.
 const $ = id => document.getElementById(id);
@@ -738,16 +745,17 @@ async function watchFixture(id) {
 }
 
 // ---------- navigation ----------
-const TITLES = { team: 'Team', fa: 'Free agents', league: 'League', match: 'Match' };
+const TITLES = { team: 'Team', fa: 'Free agents', league: 'League', champs: 'Champions', match: 'Match' };
 function setView(v) {
   state.view = v;
-  for (const [k, id] of [['team', 'teamView'], ['fa', 'faView'], ['league', 'leagueView'], ['match', 'matchView']]) $(id).hidden = k !== v;
+  for (const [k, id] of [['team', 'teamView'], ['fa', 'faView'], ['league', 'leagueView'], ['champs', 'champsView'], ['match', 'matchView']]) $(id).hidden = k !== v;
   for (const b of $('tabbar').children) b.classList.toggle('on', b.dataset.view === v);
   renderCoach();
   $('viewTitle').textContent = TITLES[v];
   localStorage.setItem('omm.view', v);
   window.scrollTo(0, 0);
   if (v === 'league') loadLeague();
+  if (v === 'champs') ChampionGuide.renderList($('champsView'));
 }
 $('tabbar').onclick = e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view); };
 function goFreeAgents(role) {
@@ -871,6 +879,7 @@ function renderSheet() {
     <nav class="pnav" id="pnav">${PTABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${picon(k)}${n}</button>`).join('')}</nav>`;
   $('sheet').querySelector('.pbody').scrollTop = keepScroll;
   $('sheet').onclick = e => {
+    const g = e.target.closest('[data-guide]'); if (g) { window.buzz?.('light'); ChampionGuide.open(g.dataset.guide, [...$('sheet').querySelectorAll('[data-guide]')].map(x => x.dataset.guide)); return; }
     const b = e.target.closest('[data-info]'); if (!b) return;
     const k = b.dataset.info; state.pinfo = state.pinfo === k ? null : k;
     if (state.pinfo && state.ptab !== 'overview') state.ptab = 'overview';
@@ -963,11 +972,12 @@ function champsHtml() {
   const { c, wait } = careerOr('Champion stats show up after their first match.');
   if (wait) return scopeSeg() + wait;
   return `${scopeSeg()}<div class="section">${c.champions.length} champion${c.champions.length === 1 ? '' : 's'} played</div>
-    ${c.champions.map(ch => { const s = ch.stats; return `<div class="crow">${champArt(ch.champion, 36)}
+    ${c.champions.map(ch => { const s = ch.stats; return `<div class="crow tap" data-guide="${esc(ch.champion)}">${champArt(ch.champion, 36)}
       <div><b>${esc(simChampName(ch.champion))}</b> <span class="sub">${s.games} game${s.games === 1 ? '' : 's'} · ${s.wins}-${s.losses}</span>
         <div class="wbar" title="${s.winRate}% wins"><i style="width:${s.winRate}%"></i></div>
         <div class="sub">${s.avgKills} / ${s.avgDeaths} / ${s.avgAssists} · ${s.csPerMin.toFixed(1)} CS/min · ${fmt(s.avgDamage)} dmg</div></div>
-      <div class="ovr"><b>${pct(s.winRate)}</b><span>${s.kda.toFixed(2)} KDA</span></div></div>`; }).join('')}`;
+      <div class="ovr"><b>${pct(s.winRate)}</b><span>${s.kda.toFixed(2)} KDA</span></div></div>`; }).join('')}
+    <div class="sub" style="text-align:center;margin-top:8px">Tap a champion to see what it does.</div>`;
 }
 
 function gamesHtml() {
@@ -1102,7 +1112,7 @@ function renderCoach() {
   pv.onchange = () => setPhone(pv.checked);
   setPhone(!!localStorage.getItem('omm.phoneView'));
 }
-setView(['team', 'fa', 'league', 'match'].includes(localStorage.getItem('omm.view')) ? localStorage.getItem('omm.view') : 'team');
+setView(['team', 'fa', 'league', 'champs', 'match'].includes(localStorage.getItem('omm.view')) ? localStorage.getItem('omm.view') : 'team');
 (async () => {
   try {
     state.rules = await api('/rules');

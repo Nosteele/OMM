@@ -161,7 +161,8 @@ const DraftPlan = (() => {
       let list = data.champions.filter(c => tab === 'All' || c.roles.includes(tab));
       if (o.hint) { const beats = c => (data.counters[c.cls] || []).includes(o.hint.cls); list = list.slice().sort((a, b) => beats(b) - beats(a)); }
       $('dpPicker').innerHTML = `<div class="dp-pick"><div class="dp-pick-in">
-        <div class="row spread"><h3 style="margin:0">${esc(o.title)}</h3><button id="dpPickX">Cancel</button></div>
+        <div class="row spread"><h3 style="margin:0">${esc(o.title)}</h3><div class="row">${window.ChampionGuide ? '<button id="dpGuide">Guide</button>' : ''}<button id="dpPickX">Cancel</button></div></div>
+        ${window.ChampionGuide ? '<div class="sub" style="margin-top:4px">Press and hold a champion to read what it does.</div>' : ''}
         ${o.role ? '' : `<div class="chips" id="dpTabs" style="margin:8px 0">${['All'].concat(ROLES).map(r => `<button class="chip ${r === tab ? 'on' : ''}" data-r="${r}">${r}</button>`).join('')}</div>`}
         <div class="dp-grid">${list.map(c => { const off = o.exclude.includes(c.id), beats = o.hint && (data.counters[c.cls] || []).includes(o.hint.cls);
           return `<button class="dp-cell" data-id="${c.id}" ${off ? 'disabled' : ''}>${art(c, 48)}<b>${esc(c.name)}</b>
@@ -171,7 +172,16 @@ const DraftPlan = (() => {
             <span class="dp-tagline">Beats ${esc(countersOf(c).slice(0, 3).join(', ') || '–')}</span></button>`; }).join('')}</div></div></div>`;
       $('dpPickX').onclick = () => { $('dpPicker').innerHTML = ''; };
       $('dpTabs') && ($('dpTabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.r; draw(); } });
-      $('dpPicker').querySelector('.dp-grid').onclick = e => { const b = e.target.closest('button[data-id]'); if (!b || b.disabled) return;
+      // Press and hold opens the champion guide (as in the match draft); a hold doesn't pick.
+      const grid = $('dpPicker').querySelector('.dp-grid'), ids = list.map(c => c.id);
+      let hold = null, held = false;
+      $('dpGuide') && ($('dpGuide').onclick = () => ChampionGuide.open(ids[0], ids));
+      grid.onpointerdown = e => { const b = e.target.closest('button[data-id]'); held = false; clearTimeout(hold); if (!b || !window.ChampionGuide) return;
+        hold = setTimeout(() => { held = true; window.buzz?.('light'); ChampionGuide.open(b.dataset.id, ids); }, 500); };
+      grid.onpointerup = grid.onpointercancel = grid.onpointerleave = () => clearTimeout(hold);
+      grid.oncontextmenu = e => { if (e.target.closest('button[data-id]')) e.preventDefault(); };
+      grid.onclick = e => { const b = e.target.closest('button[data-id]'); if (!b || b.disabled) return;
+        if (held) { held = false; return; }
         $('dpPicker').innerHTML = ''; o.done(b.dataset.id); };
     };
     draw();
