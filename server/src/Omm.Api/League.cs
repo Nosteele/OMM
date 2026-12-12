@@ -22,7 +22,8 @@ public record ClubLeague(SplitInfo? Split, bool InLeague, string? Message, int T
     bool Starter, DateTimeOffset? NextDrawAt);
 public record LadderTier(int Tier, string Name, int Leagues, int Clubs, int CpuSeats);
 public record LadderInfo(SplitInfo? Split, DateTimeOffset Now, LadderTier[] Tiers);
-public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins, bool Starter);
+public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins, bool Starter,
+    Guid LeagueId);
 public record LedgerEntry(int Amount, string Reason, DateTimeOffset At);
 public record ClubHistory(SplitResult[] Splits, LedgerEntry[] Ledger);
 
@@ -1117,7 +1118,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
     {
         await using var conn = await db.OpenConnectionAsync();
         var splits = new List<SplitResult>();
-        await using (var cmd = new NpgsqlCommand(@"select se.number, s.week, r.tier, r.place, r.wins, r.losses, r.move, r.coins, r.starter
+        await using (var cmd = new NpgsqlCommand(@"select se.number, s.week, r.tier, r.place, r.wins, r.losses, r.move, r.coins, r.starter, r.league_id
             from split_results r join splits s on s.id = r.split_id join seasons se on se.id = s.season_id
             where r.club_id = @c order by s.starts_at desc limit 40", conn))
         {
@@ -1125,7 +1126,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
                 splits.Add(new(r.GetInt32(0), r.GetInt16(1), r.GetInt16(2), Ladder.TierName(r.GetInt16(2)), r.GetInt16(3), r.GetInt16(4),
-                    r.GetInt16(5), r.GetString(6), r.GetInt32(7), r.GetBoolean(8)));
+                    r.GetInt16(5), r.GetString(6), r.GetInt32(7), r.GetBoolean(8), r.GetGuid(9)));
         }
         var ledger = new List<LedgerEntry>();
         await using (var cmd = new NpgsqlCommand("select amount, reason, created_at from club_ledger where club_id = @c order by id desc limit 30", conn))

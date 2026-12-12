@@ -16,6 +16,7 @@ builder.Services.AddSingleton<SimRunner>();
 builder.Services.AddSingleton<LeagueClock>();
 builder.Services.AddSingleton<DraftCatalog>();
 builder.Services.AddSingleton<LeagueService>();
+builder.Services.AddSingleton<SeasonBreakdown>();
 builder.Services.AddSingleton<Tutorial>();
 builder.Services.AddHostedService<LeagueTicker>();
 builder.Services.AddHostedService<StatsBackfill>();
@@ -150,6 +151,9 @@ api.MapPut("/clubs/{id:guid}/draft-plan", async (Guid id, System.Text.Json.Nodes
 
 api.MapGet("/leagues/{id:guid}", async (Guid id, LeagueService l) =>
     await l.League(id) is { } v ? Results.Ok(v) : Results.NotFound());
+
+api.MapGet("/leagues/{id:guid}/breakdown", async (Guid id, SeasonBreakdown b) =>
+    await b.For(id) is { } v ? Results.Ok(v) : Results.NotFound());
 
 api.MapGet("/fixtures/{id:guid}", async (Guid id, LeagueService l) =>
     await l.Fixture(id) is { } v ? Results.Ok(v) : Results.NotFound());
