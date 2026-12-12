@@ -70,7 +70,7 @@ test.after(async () => { for (const b of Object.values(browsers)) await b?.close
 
 async function launch(engine) {
   if (!(engine in browsers)) {
-    try { browsers[engine] = await pw[engine].launch(); }
+    try { browsers[engine] = await pw[engine].launch(engine === "chromium" && process.env.OMM_CHROMIUM ? { executablePath: process.env.OMM_CHROMIUM } : {}); }
     catch (e) { if (/Executable doesn't exist/.test(e.message)) browsers[engine] = null; else throw e; }
   }
   return browsers[engine];

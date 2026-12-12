@@ -32,7 +32,7 @@ async function clubWithAFriendly() {
 for (const engine of ENGINES) {
   test(`${engine}: the player sheet's tabs show career, champions and matches`, async t => {
     let browser;
-    try { browser = await pw[engine].launch(); }
+    try { browser = await pw[engine].launch(engine === "chromium" && process.env.OMM_CHROMIUM ? { executablePath: process.env.OMM_CHROMIUM } : {}); }
     catch (e) { if (/Executable doesn't exist/.test(e.message)) return t.skip(`${engine} not installed`); throw e; }
     try {
       const { club, mid, champ } = await clubWithAFriendly();
