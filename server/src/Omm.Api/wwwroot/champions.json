@@ -13,7 +13,19 @@
     "peel",
     "engage"
    ],
-   "color": "#8a93a0"
+   "color": "#8a93a0",
+   "ab": {
+    "k": "fortify",
+    "name": "Drop the Portcullis",
+    "cd": 14,
+    "shield": 420,
+    "taunt": 1.4,
+    "radius": 110
+   },
+   "desc": "Slams its visor shut for a big shield and taunts every enemy nearby onto itself.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "ferra",
@@ -27,7 +39,19 @@
     "split",
     "sustain"
    ],
-   "color": "#3f8a8e"
+   "color": "#3f8a8e",
+   "ab": {
+    "k": "dash",
+    "name": "Undertow",
+    "cd": 8,
+    "range": 190,
+    "power": 115,
+    "heal": 0.6
+   },
+   "desc": "Drives forward behind a sweep of the oar, hitting the target and healing for half the damage.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "mothwick",
@@ -41,7 +65,19 @@
     "burst",
     "pick"
    ],
-   "color": "#a58b6b"
+   "color": "#a58b6b",
+   "ab": {
+    "k": "blink",
+    "name": "Snuff",
+    "cd": 12,
+    "range": 360,
+    "power": 170,
+    "execute": true
+   },
+   "desc": "Flutters to a wounded enemy from long range. Double damage to anyone under 40% health.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "burrowgast",
@@ -55,7 +91,19 @@
     "engage",
     "dive"
    ],
-   "color": "#e0a83a"
+   "color": "#e0a83a",
+   "ab": {
+    "k": "dash",
+    "name": "Tunnel Up",
+    "cd": 10,
+    "range": 240,
+    "power": 90,
+    "stun": 1
+   },
+   "desc": "Digs under and bursts out beneath the target, knocking them flat.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "inkwell",
@@ -69,7 +117,20 @@
     "zone",
     "scaling"
    ],
-   "color": "#4752a0"
+   "color": "#4752a0",
+   "ab": {
+    "k": "field",
+    "name": "Blot",
+    "cd": 11,
+    "range": 230,
+    "radius": 100,
+    "power": 38,
+    "dur": 4
+   },
+   "desc": "Splashes a pool of living ink that burns anyone standing in it. Gets stronger with gold.",
+   "scale": 1.25,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "orrery",
@@ -82,7 +143,19 @@
     "burst",
     "teamfight"
    ],
-   "color": "#d8a73b"
+   "color": "#d8a73b",
+   "ab": {
+    "k": "nuke",
+    "name": "Conjunction",
+    "cd": 10,
+    "range": 240,
+    "radius": 95,
+    "power": 140
+   },
+   "desc": "Aligns three planets over a spot and drops them on every enemy in the blast.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "harpa",
@@ -96,7 +169,19 @@
     "pick",
     "safe"
    ],
-   "color": "#e9b72f"
+   "color": "#e9b72f",
+   "ab": {
+    "k": "root",
+    "name": "Tether Line",
+    "cd": 10,
+    "range": 280,
+    "dur": 1.3,
+    "power": 60
+   },
+   "desc": "Fires a roped harpoon that pins a target in place, setting up kills.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "cogsley",
@@ -109,7 +194,18 @@
     "scaling",
     "dps"
    ],
-   "color": "#b8643a"
+   "color": "#b8643a",
+   "ab": {
+    "k": "rapid",
+    "name": "Overwind",
+    "cd": 12,
+    "dur": 4,
+    "mult": 2
+   },
+   "desc": "Cranks its key to the limit and fires twice as fast. Weak early, the best damage late.",
+   "scale": 1.35,
+   "early": 0.93,
+   "siege": 1
   },
   {
    "id": "pell",
@@ -121,7 +217,18 @@
    "tags": [
     "sustain"
    ],
-   "color": "#f4b322"
+   "color": "#f4b322",
+   "ab": {
+    "k": "heal",
+    "name": "Honey Swarm",
+    "cd": 10,
+    "radius": 230,
+    "power": 180
+   },
+   "desc": "Releases the swarm to heal every ally nearby. Wins long fights.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "galefinch",
@@ -135,7 +242,18 @@
     "peel",
     "sustain"
    ],
-   "color": "#48c07a"
+   "color": "#48c07a",
+   "ab": {
+    "k": "shield",
+    "name": "Updraft",
+    "cd": 7,
+    "range": 280,
+    "power": 320
+   },
+   "desc": "Sends a gust to the ally in the most danger, wrapping them in a wind shield.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "sam",
@@ -149,7 +267,18 @@
     "burst",
     "dive"
    ],
-   "color": "#f08a2c"
+   "color": "#f08a2c",
+   "ab": {
+    "k": "blink",
+    "name": "Nine Lives Pounce",
+    "cd": 11,
+    "range": 320,
+    "power": 205
+   },
+   "desc": "An orange tabby who wiggles, then pounces on the weakest enemy in reach and rakes them with both paws.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "krit",
@@ -163,7 +292,20 @@
     "engage",
     "frontline"
    ],
-   "color": "#8b1e2b"
+   "color": "#8b1e2b",
+   "ab": {
+    "k": "slam",
+    "name": "Grave Rise",
+    "cd": 12,
+    "range": 200,
+    "radius": 90,
+    "stun": 1,
+    "power": 90
+   },
+   "desc": "An undead warrior who drives his greatsword into the ground; skeletal hands burst up and hold every enemy nearby.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "dirtydom",
@@ -176,7 +318,18 @@
    "tags": [
     "poke"
    ],
-   "color": "#4b2a6b"
+   "color": "#4b2a6b",
+   "ab": {
+    "k": "bolt",
+    "name": "Hexfire Lance",
+    "cd": 5,
+    "range": 330,
+    "power": 125
+   },
+   "desc": "An undead arcane mage who hurls a lance of green hexfire at the closest enemy, again and again.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "rennet",
@@ -190,7 +343,19 @@
     "poke",
     "siege"
    ],
-   "color": "#5a7a3a"
+   "color": "#5a7a3a",
+   "ab": {
+    "k": "nuke",
+    "name": "Rockslide",
+    "cd": 9,
+    "range": 260,
+    "radius": 70,
+    "power": 95
+   },
+   "desc": "A goat slinger who whirls a fistful of stones onto a cluster of enemies. Tears down towers fast.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1.25
   },
   {
    "id": "vell",
@@ -203,7 +368,18 @@
     "pick",
     "safe"
    ],
-   "color": "#3f6a4a"
+   "color": "#3f6a4a",
+   "ab": {
+    "k": "bolt",
+    "name": "Stoop",
+    "cd": 7,
+    "range": 370,
+    "power": 135
+   },
+   "desc": "A hooded falconer whose hawk dives on the nearest enemy from long range.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "clatterclaw",
@@ -217,7 +393,20 @@
     "engage",
     "frontline"
    ],
-   "color": "#d9543a"
+   "color": "#d9543a",
+   "ab": {
+    "k": "slam",
+    "name": "Teapot Tumble",
+    "cd": 12,
+    "range": 210,
+    "radius": 85,
+    "stun": 1.1,
+    "power": 75
+   },
+   "desc": "A hermit crab in a porcelain teapot that cannonballs onto the biggest cluster and stuns everyone it lands on.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "ursel",
@@ -231,7 +420,19 @@
     "engage",
     "dive"
    ],
-   "color": "#c0392b"
+   "color": "#c0392b",
+   "ab": {
+    "k": "dash",
+    "name": "Timber!",
+    "cd": 10,
+    "range": 230,
+    "power": 95,
+    "stun": 0.8
+   },
+   "desc": "A lumberjack bear who charges in and chops a target down, knocking them flat.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "chime",
@@ -245,7 +446,20 @@
     "engage",
     "pick"
    ],
-   "color": "#c98a3a"
+   "color": "#c98a3a",
+   "ab": {
+    "k": "root",
+    "name": "Toll the Bell",
+    "cd": 11,
+    "range": 285,
+    "dur": 2,
+    "power": 60,
+    "aoe": 80
+   },
+   "desc": "A living temple bell whose toll rings out and roots every enemy in an area.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "fizzle",
@@ -258,7 +472,20 @@
     "scaling",
     "zone"
    ],
-   "color": "#e04fd0"
+   "color": "#e04fd0",
+   "ab": {
+    "k": "field",
+    "name": "Volatile Flask",
+    "cd": 12,
+    "range": 225,
+    "radius": 95,
+    "power": 48,
+    "dur": 4
+   },
+   "desc": "A young alchemist who smashes a flask into a fizzing puddle that burns anyone standing in it. Gets much stronger with gold.",
+   "scale": 1.3,
+   "early": 1,
+   "siege": 1
   },
   {
    "id": "gloam",
@@ -272,7 +499,18 @@
     "peel",
     "sustain"
    ],
-   "color": "#2f4a6b"
+   "color": "#2f4a6b",
+   "ab": {
+    "k": "shield",
+    "name": "Beacon",
+    "cd": 6,
+    "range": 270,
+    "power": 330
+   },
+   "desc": "An old lighthouse keeper who swings his lantern beam onto the ally in the most danger, shielding them.",
+   "scale": 1,
+   "early": 1,
+   "siege": 1
   }
  ],
  "counters": {
@@ -382,92 +620,346 @@
   {
    "id": "shortblade",
    "name": "Tin Shortblade",
-   "tier": 1
+   "tier": 1,
+   "cost": 350,
+   "s": {
+    "dmg": 10
+   },
+   "desc": "A plain, honest edge."
   },
   {
    "id": "acorn",
    "name": "Ruby Acorn",
-   "tier": 1
+   "tier": 1,
+   "cost": 400,
+   "s": {
+    "hp": 140
+   },
+   "desc": "Grows a little sturdier every season."
   },
   {
    "id": "pebble",
    "name": "Glow Pebble",
-   "tier": 1
+   "tier": 1,
+   "cost": 400,
+   "s": {
+    "ap": 0.22
+   },
+   "desc": "Hums when a spell is near."
   },
   {
    "id": "vest",
    "name": "Quilted Vest",
-   "tier": 1
+   "tier": 1,
+   "cost": 300,
+   "s": {
+    "armor": 14
+   },
+   "desc": "Layers of stitched sailcloth."
   },
   {
    "id": "feather",
    "name": "Wind Feather",
-   "tier": 1
+   "tier": 1,
+   "cost": 350,
+   "s": {
+    "as": 0.15
+   },
+   "desc": "Never quite stops moving."
   },
   {
    "id": "sandals",
    "name": "Worn Sandals",
-   "tier": 1
+   "tier": 1,
+   "cost": 300,
+   "s": {
+    "ms": 10
+   },
+   "desc": "Comfortable. Mostly."
   },
   {
    "id": "galeboots",
    "name": "Galeweave Boots",
-   "tier": 2
+   "tier": 2,
+   "cost": 750,
+   "s": {
+    "ms": 22,
+    "as": 0.12
+   },
+   "from": [
+    "sandals"
+   ],
+   "desc": "Stitched from a storm front."
   },
   {
    "id": "ironshod",
    "name": "Ironshod Treads",
-   "tier": 2
+   "tier": 2,
+   "cost": 750,
+   "s": {
+    "ms": 20,
+    "armor": 14
+   },
+   "from": [
+    "sandals"
+   ],
+   "desc": "Heavy, but nothing knocks you over."
   },
   {
    "id": "bastion",
    "name": "Harbor Bastion",
-   "tier": 2
+   "tier": 2,
+   "cost": 1250,
+   "s": {
+    "hp": 430,
+    "armor": 28
+   },
+   "from": [
+    "acorn",
+    "vest"
+   ],
+   "desc": "A seawall you can carry."
   },
   {
    "id": "cleaver",
    "name": "Lantern Cleaver",
-   "tier": 2
+   "tier": 2,
+   "cost": 1300,
+   "s": {
+    "dmg": 22,
+    "hp": 220,
+    "ls": 0.1
+   },
+   "from": [
+    "shortblade",
+    "acorn"
+   ],
+   "desc": "Its lantern burns brighter with every hit."
   },
   {
    "id": "dirk",
    "name": "Nightglass Dirk",
-   "tier": 2
+   "tier": 2,
+   "cost": 1250,
+   "s": {
+    "dmg": 24,
+    "ap": 0.3,
+    "ms": 6
+   },
+   "from": [
+    "shortblade",
+    "pebble"
+   ],
+   "desc": "Black glass that drinks the light."
   },
   {
    "id": "codex",
    "name": "Inkstone Codex",
-   "tier": 2
+   "tier": 2,
+   "cost": 1300,
+   "s": {
+    "ap": 0.8,
+    "hp": 60
+   },
+   "from": [
+    "pebble",
+    "pebble"
+   ],
+   "desc": "The ink is still wet. It always is."
   },
   {
    "id": "bow",
    "name": "Clockspring Bow",
-   "tier": 2
+   "tier": 2,
+   "cost": 1350,
+   "s": {
+    "dmg": 22,
+    "as": 0.3
+   },
+   "from": [
+    "shortblade",
+    "feather"
+   ],
+   "desc": "Wind it once, fire all day."
   },
   {
    "id": "censer",
    "name": "Hive Censer",
-   "tier": 2
+   "tier": 2,
+   "cost": 1100,
+   "s": {
+    "hp": 220,
+    "ap": 0.55
+   },
+   "from": [
+    "acorn",
+    "pebble"
+   ],
+   "desc": "Smoke that calms bees and allies alike."
   },
   {
    "id": "heart",
    "name": "Colossus Heart",
-   "tier": 3
+   "tier": 3,
+   "cost": 2000,
+   "s": {
+    "hp": 800,
+    "armor": 22
+   },
+   "desc": "Still beating, somewhere deep in the stone."
   },
   {
    "id": "orb",
    "name": "Starfall Orb",
-   "tier": 3
+   "tier": 3,
+   "cost": 2000,
+   "s": {
+    "ap": 1.2,
+    "hp": 150
+   },
+   "desc": "A pocket of night sky, falling slowly."
   },
   {
    "id": "tempest",
    "name": "Tempest String",
-   "tier": 3
+   "tier": 3,
+   "cost": 2100,
+   "s": {
+    "dmg": 38,
+    "as": 0.3,
+    "ls": 0.08
+   },
+   "desc": "Every shot cracks like thunder."
   },
   {
    "id": "ember",
    "name": "Ember Edge",
-   "tier": 3
+   "tier": 3,
+   "cost": 2000,
+   "s": {
+    "dmg": 46,
+    "ms": 10,
+    "ls": 0.06
+   },
+   "desc": "Forged in the Ember base, never cooled."
   }
- ]
+ ],
+ "classes": {
+  "Tank": {
+   "hp": 1050,
+   "dmg": 40,
+   "range": 42,
+   "as": 0.8,
+   "ms": 104,
+   "armor": 34,
+   "hpG": 115,
+   "dmgG": 4
+  },
+  "Fighter": {
+   "hp": 860,
+   "dmg": 56,
+   "range": 42,
+   "as": 0.9,
+   "ms": 110,
+   "armor": 24,
+   "hpG": 95,
+   "dmgG": 6
+  },
+  "Assassin": {
+   "hp": 660,
+   "dmg": 64,
+   "range": 40,
+   "as": 1,
+   "ms": 118,
+   "armor": 14,
+   "hpG": 72,
+   "dmgG": 7
+  },
+  "Mage": {
+   "hp": 580,
+   "dmg": 42,
+   "range": 175,
+   "as": 0.75,
+   "ms": 104,
+   "armor": 10,
+   "hpG": 62,
+   "dmgG": 5
+  },
+  "Marksman": {
+   "hp": 580,
+   "dmg": 50,
+   "range": 195,
+   "as": 0.95,
+   "ms": 104,
+   "armor": 10,
+   "hpG": 62,
+   "dmgG": 7
+  },
+  "Support": {
+   "hp": 680,
+   "dmg": 30,
+   "range": 155,
+   "as": 0.75,
+   "ms": 108,
+   "armor": 16,
+   "hpG": 72,
+   "dmgG": 3
+  }
+ },
+ "builds": {
+  "Tank": [
+   "acorn",
+   "vest",
+   "bastion",
+   "sandals",
+   "ironshod",
+   "heart",
+   "orb"
+  ],
+  "Fighter": [
+   "shortblade",
+   "acorn",
+   "cleaver",
+   "sandals",
+   "ironshod",
+   "ember",
+   "heart"
+  ],
+  "Assassin": [
+   "shortblade",
+   "pebble",
+   "dirk",
+   "sandals",
+   "galeboots",
+   "ember",
+   "orb"
+  ],
+  "Mage": [
+   "pebble",
+   "pebble",
+   "codex",
+   "sandals",
+   "ironshod",
+   "orb",
+   "heart"
+  ],
+  "Marksman": [
+   "shortblade",
+   "feather",
+   "bow",
+   "sandals",
+   "galeboots",
+   "tempest",
+   "ember"
+  ],
+  "Support": [
+   "acorn",
+   "pebble",
+   "censer",
+   "sandals",
+   "ironshod",
+   "orb",
+   "heart"
+  ]
+ }
 }

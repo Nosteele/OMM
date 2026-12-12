@@ -1,8 +1,8 @@
 # OMM server (dev)
 
-ASP.NET Core 8 API over the shared Postgres player database, plus a phone-sized browser test app with four
-tabs: **Team** (your club, starting five, bench, record), **Free agents** (the market), **League** (the weekly ladder)
-and **Match** (play vs CPU). The app (Unity, later) will call the same API; it never touches the database.
+ASP.NET Core 8 API over the shared Postgres player database, plus a phone-sized browser test app with five
+tabs: **Team** (your club, starting five, bench, record), **Free agents** (the market), **League** (the weekly ladder),
+**Champions** (the champion guide) and **Match** (play vs CPU). The app (Unity, later) will call the same API; it never touches the database.
 
 ## Run it
 
@@ -31,6 +31,15 @@ Without Docker: create a database `omm`, then
 `psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql` (the API applies `db/*.sql` itself),
 and set `ConnectionStrings__Omm` if your login differs from `appsettings.json`.
 
+## Champion guide
+
+The **Champions** tab lists every champion; tap one for its ability (cooldown, numbers, and when the match AI casts it),
+strengths and weaknesses, class matchups, build order with item stats, base stats, and a stage that plays its attack and
+ability with the match's own animations. It also opens from a player's **Champions** tab and by pressing and holding a
+champion in the draft plan picker (or its **Guide** button). Numbers come from `champions.json`, which `build-match.js`
+writes from `sim.js`; the written strengths, weaknesses and "when the AI uses it" lines live in `wwwroot/champion-guide.js`
+and follow `tryAbility()` and the class tables in `sim.js`, so update them when those change.
+
 ## Database updates
 
 Each change to the schema is a new `db/NNN_name.sql`, written to be safe to run twice. The files are built into the API
@@ -43,7 +52,7 @@ each in a transaction, under an advisory lock. A database from before the table 
 dotnet test    # uses OMM_TEST_DB, default Host=localhost;Database=omm_test;Username=postgres;Password=postgres
 ```
 
-Browser tests for onboarding (creating a club from every tab and layout, and the whole tutorial) run against a running
+Browser tests for onboarding (creating a club from every tab and layout, and the whole tutorial), the player sheet and the champion guide run against a running
 API: `cd tests/ui && npm install && npx playwright install chromium webkit && npm test` (`OMM_URL`, `OMM_BROWSERS` to change; `OMM_CHROMIUM` points at another Chromium binary). They also cover the draft plan editor's champion picker on every layout and the tutorial card's Hide, Why?, Skip step and End tutorial.
 
 The compose file creates `omm_test` as a copy of the seeded database. Tests sign and release real rows,
