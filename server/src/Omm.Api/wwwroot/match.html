@@ -243,7 +243,7 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .kf .ar{color:var(--gold)}.kf .ar .px{width:14px;height:14px}
 .kf.out{opacity:0;transition:opacity .4s}
 @keyframes kfIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
-.callout{position:absolute;left:0;right:0;top:34%;display:flex;justify-content:center;pointer-events:none}
+.callout{position:absolute;left:8px;right:136px;top:8px;display:flex;justify-content:center;pointer-events:none}
 .co{display:flex;align-items:center;gap:10px;padding:8px 18px 8px 10px;background:#0b0e14ee;border:2px solid var(--gold);border-left:8px solid var(--gold);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));animation:coIn .35s steps(4),coOut .3s steps(3) 2.1s forwards;max-width:92%}
 .co.t0{border-color:var(--tide)}.co.t1{border-color:var(--ember)}
 .co img{width:44px;height:44px;image-rendering:pixelated;flex:none}
@@ -278,7 +278,7 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .sb-mid{padding:3px 8px;min-width:72px}.sb-mid .clock{font-size:20px}.sb-mid .lead{font-size:10px}
 .chips{min-height:0}.chips:empty{display:none}.sb-nm:has(.chips:empty){display:none}.chip{font-size:9px;padding:2px 4px}
 .co{padding:6px 12px 6px 8px;gap:8px}.co img{width:34px;height:34px}.co .ck{font-size:18px}.co .cs{font-size:11px}
-.kf img,.kf .x{width:22px;height:22px}.kfeed{top:6px;right:6px}
+.kf img,.kf .x{width:22px;height:22px}.kfeed{top:6px;right:6px}.callout{left:6px;right:96px;top:6px}.co{max-width:100%}
 .ctrl button{padding:0 8px;font-size:11px;min-height:34px}
 .calls .lbl{flex:1 0 100%}.calls button{font-size:11px}
 .feed{height:160px}
@@ -300,6 +300,38 @@ th{color:var(--mute);font-weight:500}
 .again strong{font:600 20px "Chakra Petch";margin-right:auto}
 .scroll{overflow-x:auto}
 @media(max-width:900px){.res{grid-template-columns:minmax(0,1fr)}}
+/* fullscreen viewing: scoreboard, map, controls and cards fill the screen; the page header and play-by-play go */
+body.bc-full{overflow:hidden}
+body.bc-full .wrap{max-width:none;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+body.bc-full header.top,body.bc-full .pbp{display:none}
+body.bc-full #s-match.show{height:calc(100dvh - max(6px,env(safe-area-inset-top)) - max(6px,env(safe-area-inset-bottom)));overflow:auto}
+body.bc-full .board{max-width:calc(100dvh - 190px)}
+body.bc-full .bm{grid-template-columns:minmax(200px,280px) minmax(0,1fr) minmax(200px,280px)}
+@media(max-width:999px){
+body.bc-full .bm{grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr)}
+body.bc-full .board{max-width:none}
+body.bc-full .pcard .inv{display:none}
+}
+/* a phone on its side: map in the middle, cards down both sides, controls in one row underneath */
+@media(max-width:999px) and (orientation:landscape) and (max-height:600px){
+body.bc-full .sb-tm{flex-wrap:nowrap;padding:2px 8px}body.bc-full .sb-nm{display:none}body.bc-full .sb-tm .ab{width:26px;height:26px;font-size:11px}
+body.bc-full .sb-st .k{font-size:22px}body.bc-full .sb-mid{padding:2px 10px;flex-direction:row;gap:8px}body.bc-full .sb-mid .clock{font-size:18px}
+body.bc-full .sb-gold{height:4px}
+body.bc-full .bm{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:repeat(5,minmax(0,1fr)) auto;gap:3px 6px;margin-top:4px;height:calc(100dvh - 64px)}
+body.bc-full .stage{display:contents}
+body.bc-full .board{grid-column:2;grid-row:1/6;width:calc(100dvh - 110px);max-width:none;min-width:0;align-self:center}
+body.bc-full .ctrl{grid-column:1/3;grid-row:6;justify-content:flex-start;flex-wrap:nowrap}
+body.bc-full .ctrl button{min-height:30px;padding:0 6px;font-size:10px}
+body.bc-full .calls{grid-column:3;grid-row:6;padding:2px 4px;border-width:1px 1px 1px 4px}body.bc-full .calls .lbl{display:none}body.bc-full .calls button{min-height:28px;font-size:10px}
+body.bc-full .calls[hidden]{display:none}
+body.bc-full .role{display:none}
+body.bc-full .pc0{grid-column:1}body.bc-full .pc1{grid-column:3}
+body.bc-full .r1{grid-row:1!important}body.bc-full .r2{grid-row:2!important}body.bc-full .r3{grid-row:3!important}body.bc-full .r4{grid-row:4!important}body.bc-full .r5{grid-row:5!important}
+body.bc-full .pcard{padding:2px 6px;grid-template-columns:36px minmax(0,1fr)}body.bc-full .pcard.t1{grid-template-columns:minmax(0,1fr) 36px}
+body.bc-full .pcard .por,body.bc-full .pcard .por img{width:36px;height:36px}body.bc-full .pcard .por .face{display:none}body.bc-full .pcard .hp{height:3px}
+body.bc-full .kf img,body.bc-full .kf .x{width:18px;height:18px}body.bc-full .kf .ar .px{width:10px;height:10px}body.bc-full .kfeed{gap:2px}
+body.bc-full .callout{right:84px}body.bc-full .co{padding:4px 10px 4px 6px;gap:6px;border-left-width:5px}body.bc-full .co img{width:26px;height:26px}body.bc-full .co .ck{font-size:14px}body.bc-full .co .cs{font-size:10px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -4258,12 +4290,39 @@ function updatePanel() {
 const SPEEDS = [['Pause', 0], ['1x', 1], ['2x', 2], ['4x', 4], ['8x', 8]];
 function renderSpeed() {
   $('speed').innerHTML = SPEEDS.map(([l, v]) => `<button data-s="${v}" class="${(v === 0 ? paused : !paused && speed === v) ? 'on' : ''}">${l}</button>`).join('') + '<button data-s="skip">Skip to result</button>'
-    + `<button data-s="view" class="${cam.whole ? 'on' : ''}">Whole map</button>`;
+    + `<button data-s="view" class="${cam.whole ? 'on' : ''}">Whole map</button>`
+    + `<button data-s="full" class="${full ? 'on' : ''}" aria-pressed="${full}">${full ? 'Exit fullscreen' : 'Fullscreen'}</button>`;
 }
+// ---------- Fullscreen ----------
+// Fills the screen with the scoreboard, map, controls and cards. Inside the app (this page sits in the shell's frame)
+// the shell does the real work: it hides its own bar and asks the browser for fullscreen where it can. iPhone Safari
+// has no Fullscreen API for pages, so there (and in the home-screen app) the CSS layout alone hides everything else.
+let full = false, ownFs = false;
+const shellFull = (() => { try { return window.parent !== window && typeof window.parent.OMM_FULLSCREEN === 'function' ? window.parent.OMM_FULLSCREEN : null; } catch (e) { return null; } })();
+function setFull(on, fromOutside) {
+  full = !!on; document.body.classList.toggle('bc-full', full); renderSpeed();
+  if (!fromOutside) {
+    if (shellFull) { try { shellFull(full); } catch (e) {} }
+    else {
+      const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement, ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if (full && rq && !fsEl) { try { const pr = rq.call(el); ownFs = true; if (pr && pr.catch) pr.catch(() => { ownFs = false; }); } catch (e) { ownFs = false; } }
+      else if (!full && fsEl && ex) { ownFs = false; try { ex.call(document); } catch (e) {} }
+    }
+  }
+  if (S) { lastUi = 0; }
+}
+// The shell (or Esc / the system's own exit) can end fullscreen from outside.
+window.OMM_SET_FULL = on => setFull(on, true);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  if (!(document.fullscreenElement || document.webkitFullscreenElement) && ownFs) { ownFs = false; if (full) setFull(false, true); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && full && !ownFs) setFull(false); });
 $('speed').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; buzz('light');
   const v = b.dataset.s;
   if (v === 'view') { cam.whole = !cam.whole; cam.lookUntil = 0; }
+  else if (v === 'full') { setFull(!full); return; }
   else if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team); OMM.step(S); oppCoach(); } }
   else if (+v === 0) paused = !paused; else { speed = +v; paused = false; }
   renderSpeed();
@@ -4272,6 +4331,7 @@ $('callBtn').onclick = () => { buzz('heavy'); doCall(0); updatePanel(); };
 
 // ---------- Result ----------
 function showResult() {
+  if (full) setFull(false);
   if (!replaying) bumpPlayed();
   showPlayed();
   const win = S.winner === 0;

@@ -420,6 +420,11 @@
     body:not(.phone) header .meter .bar { display: none; }
     body:not(.phone) header .meter { gap: 8px; padding: 6px 11px; }
   }
+  /* fullscreen match viewing: the match page asks for it (OMM_FULLSCREEN below); the arena covers the whole screen */
+  body.match-full { overflow: hidden; }
+  body.match-full #arena { position: fixed; inset: 0; z-index: 100; background: #10131a; }
+  body.match-full .matchbar { display: none; }
+  body.match-full #matchFrame, body.match-full.phone #matchFrame { height: 100dvh; }
 </style>
 </head>
 <body>
@@ -500,7 +505,7 @@
     </div>
     <div id="arena" hidden>
       <div class="matchbar"><button id="leaveMatch">← Leave</button><b id="arenaTitle"></b><span class="sub" id="arenaNote"></span></div>
-      <iframe id="matchFrame" title="Match"></iframe>
+      <iframe id="matchFrame" title="Match" allow="fullscreen" allowfullscreen></iframe>
     </div>
   </div>
 </div>
@@ -858,7 +863,23 @@ function openArena(m) {
   $('tabbar').hidden = true; document.querySelector('header').hidden = true; renderCoach();
   $('matchFrame').src = 'match.html?m=' + m.id;
 }
+// Fullscreen match viewing, asked for by the match page's Fullscreen button. Where the browser allows it the arena goes
+// truly fullscreen; iPhone Safari and the home-screen app don't offer that for pages, so there the arena just covers
+// the screen (the home-screen app has no browser bars to hide anyway).
+let arenaFs = false;
+function tellFrame(on) { try { const w = $('matchFrame').contentWindow; w && w.OMM_SET_FULL && w.OMM_SET_FULL(on); } catch (e) {} }
+window.OMM_FULLSCREEN = on => {
+  document.body.classList.toggle('match-full', !!on);
+  const el = $('arena'), rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement, ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (on && rq && !fsEl) { try { const p = rq.call(el); arenaFs = true; if (p && p.catch) p.catch(() => { arenaFs = false; }); } catch (e) { arenaFs = false; } }
+  else if (!on && fsEl && ex) { arenaFs = false; try { ex.call(document); } catch (e) {} }
+};
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  if (!(document.fullscreenElement || document.webkitFullscreenElement) && arenaFs) { arenaFs = false; document.body.classList.remove('match-full'); tellFrame(false); }
+});
 function closeArena() {
+  if (document.body.classList.contains('match-full')) window.OMM_FULLSCREEN(false);
   $('matchFrame').src = 'about:blank'; window.OMM_MATCH = null; window.OMM_WATCH = null; state.match = null;
   if (state.watching) { state.watching = false; $('lobby').hidden = false; $('arena').hidden = true; document.querySelector('.app').classList.remove('wide');
     $('tabbar').hidden = false; document.querySelector('header').hidden = false; setView('league'); renderCoach(); return; }
