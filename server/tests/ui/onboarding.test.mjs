@@ -1,6 +1,7 @@
 // Browser tests for onboarding: creating a club and the whole tutorial, against a running API.
 //   cd server/tests/ui && npm install && npx playwright install chromium webkit && npm test
 // OMM_URL (default http://localhost:5080) picks the server; OMM_BROWSERS (default "chromium,webkit") the engines.
+// OMM_CHROMIUM points at a Chromium binary to use instead of the one Playwright installed.
 // They create clubs with unique names, so any dev database works; never point them at one you care about.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ const ENGINES = (process.env.OMM_BROWSERS || 'chromium,webkit').split(',').map(s
 const uniq = tag => `UI ${tag} ${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`.slice(0, 40);
 
 async function launch(engine) {
-  try { return await pw[engine].launch(); }
+  try { return await pw[engine].launch(engine === "chromium" && process.env.OMM_CHROMIUM ? { executablePath: process.env.OMM_CHROMIUM } : {}); }
   catch (e) { if (/Executable doesn't exist/.test(e.message)) return null; throw e; }   // engine not installed: skip it
 }
 
@@ -124,6 +125,11 @@ for (const engine of ENGINES) {
         await page.waitForFunction(n => document.querySelector('#rosterVal')?.textContent.startsWith(`${n} /`), i + 1);
       }
       await page.waitForFunction(() => /starting five/.test(document.querySelector('#coach h4')?.textContent || ''));
+      // From the Free agents tab the coach first shows the five, then confirms them.
+      assert.equal(await page.textContent('#coachGo'), 'Show my five');
+      await page.click('#coachGo');
+      await page.waitForFunction(() => document.querySelector('#coachGo')?.textContent === 'Looks good');
+      assert.equal(await page.isVisible('#teamView'), true);
       await page.click('#coachGo');
 
       await page.waitForFunction(() => /game plan/.test(document.querySelector('#coach h4')?.textContent || ''));
@@ -132,6 +138,7 @@ for (const engine of ENGINES) {
 
       await page.waitForFunction(() => /draft plan/.test(document.querySelector('#coach h4')?.textContent || ''));
       await page.click('#coachGo');
+      await page.waitForSelector('#dpTip');   // the tutorial's quick-start tip
       await page.locator('#sheet').getByRole('button', { name: 'Fill from my starters' }).click();
       await page.click('#dpSave');
 
@@ -152,7 +159,7 @@ for (const engine of ENGINES) {
       await page.waitForFunction(() => /recorded/.test(document.querySelector('#arenaNote')?.textContent || ''), null, { timeout: 120000 });
       await page.click('#leaveMatch');
 
-      for (const want of [/Starter League/, /weekly ladder/, /Coins/]) {
+      for (const want of [/first week/, /weekly ladder/, /Coins/]) {
         await page.waitForFunction(re => new RegExp(re).test(document.querySelector('#coach h4')?.textContent || ''), want.source);
         await page.click('#coachGo');
       }
@@ -163,6 +170,120 @@ for (const engine of ENGINES) {
       });
       assert.equal(tut.done, true);
       assert.ok(tut.steps.every(s => s.done));
+      assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+  });
+}
+
+// ---------- draft plan editor and the coach card, from a club already at the draft-plan step ----------
+const API = URL + '/api';
+async function call(path, opts = {}) {
+  const r = await fetch(API + path, { headers: { 'content-type': 'application/json' }, ...opts });
+  const t = await r.text(); if (!r.ok) throw new Error(`${path} ${r.status} ${t}`);
+  return t ? JSON.parse(t) : null;
+}
+/// A club with five signed players, a confirmed lineup and a game plan: the tutorial is on "draft".
+async function clubAtDraftStep(tag) {
+  const c = await call('/clubs', { method: 'POST', body: JSON.stringify({ name: uniq(tag) }) });
+  for (const role of ['Top', 'Jungle', 'Mid', 'Carry', 'Support']) {
+    const list = await call(`/free-agents?role=${role}&maxWage=1500&sort=ovr&limit=10`);
+    for (const p of list.items || list.players || list) {
+      try { await call(`/clubs/${c.id}/signings`, { method: 'POST', body: JSON.stringify({ playerId: p.id, seasons: 1 }) }); break; } catch { }
+    }
+  }
+  const club = await call(`/clubs/${c.id}`);
+  await call(`/clubs/${c.id}/lineup`, { method: 'PUT', body: JSON.stringify({ playerIds: club.lineup.filter(Boolean) }) });
+  await call(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify({ aggr: 'balanced', focus: 'objectives' }) });
+  assert.equal((await call(`/clubs/${c.id}/tutorial`)).current, 'draft');
+  return c;
+}
+async function clubPage(browser, clubId, { width, height, phone }) {
+  const ctx = await browser.newContext({ viewport: { width, height } });
+  await ctx.addInitScript(([id, ph]) => {
+    if (sessionStorage.getItem('omm.test.init')) return;
+    sessionStorage.setItem('omm.test.init', '1');
+    localStorage.clear(); localStorage.setItem('omm.club', id); localStorage.setItem('omm.view', 'team');
+    if (ph) localStorage.setItem('omm.phoneView', '1');
+  }, [clubId, phone]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(URL);
+  await page.waitForSelector('#coach:not([hidden]) h4');
+  return { page, errors };
+}
+
+for (const engine of ENGINES) {
+  for (const layout of [...LAYOUTS, { label: 'small phone', width: 375, height: 667, phone: false }]) {
+    // The glitch: the champion picker was drawn inside the sliding sheet, so it sat halfway down the editor,
+    // scrolled with it and hid its own Cancel button. It must cover the screen, whatever the editor's scroll.
+    test(`${engine} · ${layout.label}: the draft plan editor and its champion picker`, { timeout: 120000 }, async t => {
+      const browser = await launch(engine); if (!browser) return t.skip(`${engine} not installed`);
+      try {
+        const c = await clubAtDraftStep('dp');
+        const { page, errors } = await clubPage(browser, c.id, layout);
+        assert.match(await page.textContent('#coach h4'), /draft plan/);
+        await page.click('#coachGo');
+        await page.waitForSelector('#dpSave');
+        assert.equal(await page.isEnabled('#dpSave'), true, 'a first plan can be saved as it is');
+        await page.click('#dpComfort');
+        // Scroll the editor down, then add a Jungle champion.
+        await page.evaluate(() => { document.querySelector('#sheet').scrollTop = 400; });
+        const before = await page.evaluate(() => document.querySelector('#sheet').scrollTop);
+        await page.locator('#sheet .dp-add[data-role="Jungle"]').click();
+        await page.waitForSelector('.dp-pick');
+        const geo = await page.evaluate(() => {
+          const o = document.querySelector('.dp-pick').getBoundingClientRect(), x = document.querySelector('#dpPickX').getBoundingClientRect();
+          return { inSheet: !!document.querySelector('#sheet .dp-pick'), o: [o.left, o.top, o.width, o.height], w: innerWidth, h: innerHeight, cancel: [x.top, x.bottom] };
+        });
+        assert.equal(geo.inSheet, false, 'picker is not inside the transformed sheet');
+        assert.deepEqual(geo.o.map(Math.round), [0, 0, geo.w, geo.h], 'picker covers the screen');
+        assert.ok(geo.cancel[0] >= 0 && geo.cancel[1] <= geo.h, 'Cancel is on screen');
+        // Tapping outside closes it; tapping a champion adds it and keeps the editor where it was.
+        await page.mouse.click(5, 5);
+        assert.equal(await page.isVisible('.dp-pick'), false);
+        await page.locator('#sheet .dp-add[data-role="Jungle"]').click();
+        await page.locator('.dp-cell:not([disabled])').first().click();
+        assert.equal(await page.isVisible('.dp-pick'), false);
+        assert.equal(await page.evaluate(() => document.querySelector('#sheet').scrollTop), before);
+        // Save stays reachable at the top of the scrolled editor.
+        const save = await page.locator('#dpSave').boundingBox();
+        assert.ok(save && save.y >= 0 && save.y + save.height <= geo.h, 'Save is on screen');
+        await page.click('#dpSave');
+        await page.waitForFunction(() => /friendly/.test(document.querySelector('#coach h4')?.textContent || ''));
+        // The coach card never makes the page scroll sideways.
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.deepEqual(errors, []);
+      } finally { await browser.close(); }
+    });
+  }
+
+  test(`${engine}: the coach card hides, explains, skips a step and ends without a browser dialog`, { timeout: 120000 }, async t => {
+    const browser = await launch(engine); if (!browser) return t.skip(`${engine} not installed`);
+    try {
+      const c = await clubAtDraftStep('coach');
+      const { page, errors } = await clubPage(browser, c.id, { width: 390, height: 844, phone: false });
+      let dialogs = 0; page.on('dialog', d => { dialogs++; d.dismiss(); });
+      // "Why?" opens the detail.
+      await page.click('#coach summary');
+      assert.equal(await page.isVisible('#coach details[open]'), true);
+      // Hide to a pill and back.
+      await page.click('#coachMin');
+      assert.match(await page.textContent('#coach'), /Tutorial · 4\/6/);
+      await page.click('#coach');
+      await page.waitForSelector('#coachGo');
+      // Skip this step: on to the friendly.
+      await page.click('#coachSkip');
+      await page.waitForFunction(() => /friendly/.test(document.querySelector('#coach h4')?.textContent || ''));
+      // End tutorial asks inside the card; "Keep going" backs out, "End tutorial" ends it.
+      await page.click('#coachOff');
+      await page.click('#coachOffNo');
+      await page.waitForSelector('#coachGo');
+      await page.click('#coachOff');
+      await page.click('#coachOffYes');
+      await page.waitForSelector('#coach', { state: 'hidden' });
+      assert.equal((await call(`/clubs/${c.id}/tutorial`)).done, true);
+      assert.equal(dialogs, 0);
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   });

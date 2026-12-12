@@ -5,7 +5,7 @@
 const DraftPlan = (() => {
   let data = null;          // champions.json: { champions, counters, limits, roles, hasBans }
   let C = {};               // id -> champion
-  let plan = null, club = null, dirty = false, onSaved = null;
+  let plan = null, club = null, dirty = false, onSaved = null, isNew = false, guided = false;
   const cards = {};         // player id -> public card (the club roster has no champion pools)
 
   async function load() {
@@ -90,10 +90,12 @@ const DraftPlan = (() => {
       <span class="dp-n">${i + 1}</span>${art(C[id], 36)}${star ? '<span class="dp-star" title="Your player knows this champion">★</span>' : ''}
       <span class="dp-name">${esc(C[id].name)}</span>
       <span class="dp-ops">${i > 0 ? `<button data-op="up" aria-label="Move ${esc(C[id].name)} up">‹</button>` : ''}<button data-op="del" aria-label="Remove ${esc(C[id].name)}">✕</button></span></div>`;
-    $('sheet').classList.remove('player'); $('sheet').innerHTML = `
-      <div class="row spread"><h2>Draft plan</h2><div class="row"><button id="dpCancel">Close</button><button class="primary" id="dpSave" ${dirty ? '' : 'disabled'}>Save</button></div></div>
+    const sheet = $('sheet'), keep = sheet.scrollTop;
+    sheet.classList.remove('player'); sheet.innerHTML = `
+      <div class="dp-head"><div class="row spread"><h2>Draft plan</h2><div class="row"><button id="dpCancel">Close</button><button class="primary" id="dpSave" ${dirty || isNew ? '' : 'disabled'}>Save</button></div></div></div>
+      ${guided ? `<div class="dp-tip" id="dpTip"><b>Quick start:</b> tap <b>Fill from my starters</b>, then <b>Save</b>. Fine-tune it any time from the League tab.</div>` : ''}
       <div class="sub">Drafts for you in league matches. It checks your answers first, then fills roles in pick order from your lists. Anything left, the draft AI picks.</div>
-      <div class="chips" style="margin-top:10px"><button class="chip" id="dpComfort">Fill from my starters</button><button class="chip" id="dpClear">Clear all</button></div>
+      <div class="chips" style="margin-top:10px"><button class="chip ${guided && !dirty ? 'tut-spot' : ''}" id="dpComfort">Fill from my starters</button><button class="chip" id="dpClear">Clear all</button></div>
 
       <div class="section">Pick order</div>
       <div class="sub">Your next pick goes to the first role here that is still open. Tap a role to move it earlier.</div>
@@ -118,8 +120,8 @@ const DraftPlan = (() => {
 
       <div class="section">Counters</div>
       <label class="row dp-toggle"><input type="checkbox" id="dpAvoid" ${plan.avoidCountered ? 'checked' : ''}>
-        <span>Skip a listed champion their picks already counter, if the list has another option</span></label>
-      <div id="dpPicker"></div>`;
+        <span>Skip a listed champion their picks already counter, if the list has another option</span></label>`;
+    sheet.scrollTop = keep;   // edits redraw the sheet: stay where the manager was
     wire();
   }
 
@@ -154,13 +156,25 @@ const DraftPlan = (() => {
   }
   const confirmLeave = () => window.confirm('Discard your changes to the draft plan?');
 
-  // Champion picker, drawn over the editor. role: only that role's champions. hint: sort counters of that champion first.
+  // Champion picker, drawn over the editor. It lives on <body>, not in the sheet: the sheet slides with a CSS transform,
+  // and a fixed overlay inside a transformed element is pinned to that element instead of the screen (it showed up
+  // halfway down the editor, scrolled with it and hid its own Cancel button).
+  function host() {
+    let h = $('dpPicker');
+    if (!h) { h = document.createElement('div'); h.id = 'dpPicker'; document.body.appendChild(h); }
+    return h;
+  }
+  function closePicker() { const h = $('dpPicker'); if (h) h.innerHTML = ''; }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('dpPicker')?.firstChild) closePicker(); });
+  // role: only that role's champions. hint: sort counters of that champion first.
   function openPicker(o) {
     let tab = o.role || 'All';
+    const h = host();
     const draw = () => {
       let list = data.champions.filter(c => tab === 'All' || c.roles.includes(tab));
       if (o.hint) { const beats = c => (data.counters[c.cls] || []).includes(o.hint.cls); list = list.slice().sort((a, b) => beats(b) - beats(a)); }
-      $('dpPicker').innerHTML = `<div class="dp-pick"><div class="dp-pick-in">
+      const keep = h.querySelector('.dp-pick-in')?.scrollTop || 0;
+      h.innerHTML = `<div class="dp-pick"><div class="dp-pick-in" role="dialog" aria-modal="true" aria-label="${esc(o.title)}">
         <div class="row spread"><h3 style="margin:0">${esc(o.title)}</h3><div class="row">${window.ChampionGuide ? '<button id="dpGuide">Guide</button>' : ''}<button id="dpPickX">Cancel</button></div></div>
         ${window.ChampionGuide ? '<div class="sub" style="margin-top:4px">Press and hold a champion to read what it does.</div>' : ''}
         ${o.role ? '' : `<div class="chips" id="dpTabs" style="margin:8px 0">${['All'].concat(ROLES).map(r => `<button class="chip ${r === tab ? 'on' : ''}" data-r="${r}">${r}</button>`).join('')}</div>`}
@@ -170,10 +184,13 @@ const DraftPlan = (() => {
             ${o.mast && o.mast[c.id] ? `<span class="dp-tagline">★ Mastery ${o.mast[c.id]}</span>` : ''}
             ${beats ? `<span class="dp-tagline good">Counters ${esc(o.hint.name)}</span>` : ''}
             <span class="dp-tagline">Beats ${esc(countersOf(c).slice(0, 3).join(', ') || '–')}</span></button>`; }).join('')}</div></div></div>`;
-      $('dpPickX').onclick = () => { $('dpPicker').innerHTML = ''; };
+      if (o.keepTab === tab) h.querySelector('.dp-pick-in').scrollTop = keep;
+      o.keepTab = tab;
+      $('dpPickX').onclick = closePicker;
+      h.querySelector('.dp-pick').onclick = e => { if (e.target.classList.contains('dp-pick')) closePicker(); };   // tap outside
       $('dpTabs') && ($('dpTabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.r; draw(); } });
       // Press and hold opens the champion guide (as in the match draft); a hold doesn't pick.
-      const grid = $('dpPicker').querySelector('.dp-grid'), ids = list.map(c => c.id);
+      const grid = h.querySelector('.dp-grid'), ids = list.map(c => c.id);
       let hold = null, held = false;
       $('dpGuide') && ($('dpGuide').onclick = () => ChampionGuide.open(ids[0], ids));
       grid.onpointerdown = e => { const b = e.target.closest('button[data-id]'); held = false; clearTimeout(hold); if (!b || !window.ChampionGuide) return;
@@ -182,7 +199,7 @@ const DraftPlan = (() => {
       grid.oncontextmenu = e => { if (e.target.closest('button[data-id]')) e.preventDefault(); };
       grid.onclick = e => { const b = e.target.closest('button[data-id]'); if (!b || b.disabled) return;
         if (held) { held = false; return; }
-        $('dpPicker').innerHTML = ''; o.done(b.dataset.id); };
+        closePicker(); o.done(b.dataset.id); };
     };
     draw();
   }
@@ -191,17 +208,27 @@ const DraftPlan = (() => {
     $('dpSave').disabled = true;
     try {
       plan = await api(`/clubs/${club.id}/draft-plan`, { method: 'PUT', body: JSON.stringify(plan) });
-      dirty = false; toast('Draft plan saved.', 'good'); closeSheet(); onSaved && onSaved(plan);
+      dirty = false; isNew = false; toast('Draft plan saved.', 'good'); closeSheet(); onSaved && onSaved(plan);
     } catch (e) { toast(e.message, 'bad'); $('dpSave').disabled = false; }
   }
 
-  async function open(c, saved, cb) {
+  // saved: the stored plan, or null for none yet (Save is ready straight away then: the defaults are a plan too).
+  // opts.fresh: nothing stored yet (GET fills in defaults). opts.guided: opened from the tutorial, so it shows the quick-start tip.
+  let opening = 0;
+  async function open(c, saved, cb, opts = {}) {
+    const n = ++opening;
+    club = c; onSaved = cb; dirty = false; isNew = !saved || !!opts.fresh; guided = !!opts.guided;
+    closePicker();
+    // Slide the sheet up at once with a placeholder, so the tap answers straight away on a slow connection.
+    $('sheet').classList.remove('player');
+    $('sheet').innerHTML = '<div class="dp-head"><div class="row spread"><h2>Draft plan</h2></div></div><div class="sub" style="padding:24px 0">Loading your starters…</div>';
+    $('sheet').scrollTop = 0;
+    $('scrim').classList.add('open'); $('sheet').classList.add('open');
     await load();
-    club = c; onSaved = cb; dirty = false;
     await Promise.all(c.lineup.filter(id => id && !cards[id]).map(id => api('/players/' + id).then(p => { cards[id] = p; }).catch(() => {})));
+    if (n !== opening || !$('sheet').classList.contains('open')) return;   // closed or reopened while loading
     plan = saved ? clone(saved) : empty();
     render();
-    $('scrim').classList.add('open'); $('sheet').classList.add('open');
   }
-  return { load, open, cardHtml, summary, empty, get isOpen() { return $('sheet').classList.contains('open') && !!$('dpSave'); }, get dirty() { return dirty; } };
+  return { load, open, closePicker, cardHtml, summary, empty, get isOpen() { return $('sheet').classList.contains('open') && !!$('dpSave'); }, get dirty() { return dirty; } };
 })();

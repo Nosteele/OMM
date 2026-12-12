@@ -53,7 +53,7 @@ dotnet test    # uses OMM_TEST_DB, default Host=localhost;Database=omm_test;User
 ```
 
 Browser tests for onboarding (creating a club from every tab and layout, and the whole tutorial), the player sheet and the champion guide run against a running
-API: `cd tests/ui && npm install && npx playwright install chromium webkit && npm test` (`OMM_URL`, `OMM_BROWSERS` to change).
+API: `cd tests/ui && npm install && npx playwright install chromium webkit && npm test` (`OMM_URL`, `OMM_BROWSERS` to change; `OMM_CHROMIUM` points at another Chromium binary). They also cover the draft plan editor's champion picker on every layout and the tutorial card's Hide, Why?, Skip step and End tutorial.
 
 The compose file creates `omm_test` as a copy of the seeded database. Tests sign and release real rows,
 so never point them at a database you care about. They cover: hidden values never leave the API, filters
