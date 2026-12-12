@@ -220,5 +220,5 @@ const DraftPlan = (() => {
     plan = saved ? clone(saved) : empty();
     render();
   }
-  return { load, open, closePicker, cardHtml, summary, empty, get isOpen() { return $('sheet').classList.contains('open') && !!$('dpSave'); }, get dirty() { return dirty; } };
+  return { load, open, closePicker, cardHtml, summary, empty, simChamp: id => (data ? simChamp(id) : null), get isOpen() { return $('sheet').classList.contains('open') && !!$('dpSave'); }, get dirty() { return dirty; } };
 })();
