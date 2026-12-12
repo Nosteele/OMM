@@ -66,7 +66,6 @@ const SeasonBreakdown = (() => {
   }
   `;
   let page = null, opts = null, cur = null, mine = true, loading = 0;
-  const STAGE = { final: 'Final', third: 'Third-place game', semi: 'Semifinal' };
   const short = n => String(n).replace(/ CPU$/, '');
   // A club to highlight: one of opts.clubIds, or a CPU side named in opts.names (a player's stand-in spells).
   const isMe = t => !!t && (t.clubId ? opts.clubIds.includes(t.clubId) : opts.names.includes(t.name));
@@ -157,24 +156,27 @@ const SeasonBreakdown = (() => {
         : `<span><i style="background:var(--good)"></i>Promoted</span><span><i class="lg-down"></i>Relegated</span><span>Places 1-4 come from the playoffs</span>`}</div></div>`;
   }
 
+  // The playoff bracket from the league (GET /leagues/{id} playoffs): final and third place first, then the semis.
   function playoffsHtml(d) {
-    if (d.league.starter) return '';
-    if (!d.playoffs.length) return `<div class="card"><h3>Playoffs</h3><div class="sub">${d.finished ? 'No playoffs were played.' : 'The top 4 meet on the weekend: semifinals Saturday, final and third place Sunday.'}</div></div>`;
-    let semi = 0;
-    return `<div class="card"><h3>Playoffs</h3>${d.playoffs.map(s => {
-      const title = s.stage === 'semi' ? `Semifinal ${++semi}` : STAGE[s.stage];
-      const side = (t, w, other) => {
+    const L = d.league, po = L.playoffs;
+    if (L.starter || !po) return '';
+    if (po.state === 'projected') return `<div class="card"><h3>Playoffs</h3><div class="sub">The top 4 meet on the weekend: semifinals Saturday, final and third place Sunday.</div></div>`;
+    const byId = Object.fromEntries(L.fixtures.map(f => [f.id, f]));
+    const order = { final: 0, third: 1, semi: 2 };
+    const series = [...po.series].sort((a, b) => order[a.stage] - order[b.stage] || a.round - b.round);
+    return `<div class="card"><h3>Playoffs</h3>${series.map(s => {
+      const side = t => {
+        if (!t) return '<div class="sb-side lost"><span>To be decided</span><b class="w"></b></div>';
         const won = s.winnerSeat === t.seat, lost = s.winnerSeat != null && !won;
-        return `<div class="sb-side ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${isMe(t) ? 'me' : ''}"><span>${esc(short(t.name))}${t.cpu ? '<span class="cpu">CPU</span>' : ''}${won && s.stage === 'final' ? ' 🏆' : ''}</span><b class="w">${s.bestOf > 1 ? w : won ? 'W' : lost ? 'L' : ''}</b></div>`;
+        return `<div class="sb-side ${won ? 'won' : ''} ${lost ? 'lost' : ''} ${isMe(t) ? 'me' : ''}"><span>${t.seed ? `<span class="sub">${t.seed}</span> ` : ''}${esc(short(t.name))}${t.cpu ? '<span class="cpu">CPU</span>' : ''}${won && s.stage === 'final' ? ' 🏆' : ''}</span><b class="w">${s.bestOf > 1 ? t.wins : won ? 'W' : lost ? 'L' : ''}</b></div>`;
       };
-      const games = s.games.filter(g => g.status === 'done').map(g => {
-        const hk = g.home.seat === s.home.seat ? g.homeKills : g.awayKills, ak = g.home.seat === s.home.seat ? g.awayKills : g.homeKills;
-        return `<button data-sb-watch="${g.id}" aria-label="Watch ${title} game ${g.game}">▶ ${s.bestOf > 1 ? `G${g.game} ` : ''}<span>${hk}-${ak}</span></button>`;
+      const games = s.games.map(id => byId[id]).filter(g => g && g.status === 'done').map(g => {
+        const flip = s.home && g.home.seat !== s.home.seat, hk = flip ? g.awayKills : g.homeKills, ak = flip ? g.homeKills : g.awayKills;
+        return `<button data-sb-watch="${g.id}" aria-label="Watch ${esc(s.name)} game ${g.game}">▶ ${s.bestOf > 1 ? `G${g.game} ` : ''}<span>${hk}-${ak}</span></button>`;
       }).join('');
-      const left = s.games.filter(g => g.status === 'scheduled');
-      return `<div class="sb-series"><div class="eyebrow">${title}${s.bestOf > 1 ? ` · best of ${s.bestOf}` : ''}</div>
-        ${side(s.home, s.homeWins)}${side(s.away, s.awayWins)}
-        <div class="sb-games">${games}${left.length && !games ? `<span class="sub">${when(left[0].kickoffAt)}</span>` : ''}</div></div>`;
+      return `<div class="sb-series"><div class="eyebrow">${esc(s.name)}${s.bestOf > 1 ? ` · best of ${s.bestOf}` : ''}</div>
+        ${side(s.home)}${side(s.away)}
+        <div class="sb-games">${games}${!games && s.status !== 'done' ? `<span class="sub">${when(s.kickoffAt)}</span>` : ''}</div></div>`;
     }).join('')}</div>`;
   }
 

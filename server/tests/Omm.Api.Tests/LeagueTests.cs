@@ -168,7 +168,6 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.Equal(2, results.Count(r => (string)r["move"]! == "down" && (int)r["tier"]! == 0));
         Assert.All(results, r => Assert.True((int)r["coins"]! > 0));
 
-<<<<<<< HEAD
         // ---- The playoffs crowned one champion in Apex (all human), shown in history and in the finished bracket.
         var apex = results.Where(r => (int)r["tier"]! == 0).ToList();
         var champ = Assert.Single(apex, r => (string?)r["playoff"] == "champion");
@@ -198,7 +197,7 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         }
         var champId = (string)done["champion"]!["clubId"]!;
         Assert.Equal(1, (int)(await Get($"/api/clubs/{champId}/history"))["titles"]!);
-=======
+
         // ---- Season breakdown of each finished league: final order matches the history rows, the playoffs are complete.
         foreach (var lid in results.Select(r => (string)r["leagueId"]!).Distinct())
         {
@@ -208,18 +207,15 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
             Assert.Equal(8, rows.Count);
             Assert.Equal(Enumerable.Range(1, 8), rows.Select(r => (int)r!["place"]!));
             Assert.Equal("Champion", (string?)rows[0]!["finish"]);
-            var po = b["playoffs"]!.AsArray();
-            Assert.Equal(new[] { "final", "third", "semi", "semi" }, po.Select(s => (string)s!["stage"]!));
-            Assert.All(po, s => Assert.NotNull(s!["winnerSeat"]));
+            Assert.Equal("done", (string)b["league"]!["playoffs"]!["state"]!);
             foreach (var r in results.Where(r => (string)r["leagueId"]! == lid))
             {
-                var row = rows.First(x => (string?)x!["name"] is { } n && (int)x!["place"]! == (int)r["place"]!)!;
+                var row = rows.First(x => (int)x!["place"]! == (int)r["place"]!)!;
                 Assert.Equal((string)r["move"]!, (string)row["move"]!);
             }
             Assert.All(rows.Where(x => (bool)x!["cpu"]!), x => Assert.Null((string?)x!["move"]));
             Assert.NotEmpty(b["rules"]!.AsArray());
         }
->>>>>>> 5f78d98 (Drop the history leagueId change: PR 36 adds it)
         ladder = await Get("/api/ladder");
         Assert.Equal(2, (int)ladder["split"]!["week"]!);
         Assert.Equal("regular", (string)ladder["split"]!["state"]!);

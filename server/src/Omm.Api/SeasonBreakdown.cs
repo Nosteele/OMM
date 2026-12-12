@@ -7,21 +7,15 @@ namespace Omm.Api;
 /// rolled over (from `split_results`), null for CPU clubs and while the week is still running.
 public record FinalRow(int Place, int Seat, Guid? ClubId, string Name, bool Cpu, int RegularPlace, int Wins, int Losses, int Points,
     int KillDiff, string? Finish, string? Move, string? Outcome);
-/// A playoff series: semifinal (best of 3), final (best of 5) or third place (one game), with every game in it.
-public record PlayoffSeries(string Stage, int Round, int BestOf, FixtureSide Home, FixtureSide Away, int HomeWins, int AwayWins,
-    int? WinnerSeat, FixtureInfo[] Games);
-/// Everything about one league's week: the league as it stands (seats, regular table, every fixture), the final
-/// standings with promotion and relegation, the playoff bracket and the rules that applied.
-public record LeagueBreakdown(LeagueView League, bool Finished, bool SeasonBreak, FinalRow[] Standings, PlayoffSeries[] Playoffs,
-    string[] Rules);
+/// Everything about one league's week: the league as it stands (seats, regular table, every fixture, the playoff
+/// bracket), the final standings with promotion and relegation, and the rules that applied.
+public record LeagueBreakdown(LeagueView League, bool Finished, bool SeasonBreak, FinalRow[] Standings, string[] Rules);
 
-/// Read-only season breakdowns for the history views. Works out the same final order as the rollover
-/// (champion, runner-up, third-place winner, fourth, then 5th-8th of the table) from the stored fixtures,
-/// and takes each manager's move from `split_results`, which the rollover wrote.
+/// Read-only season breakdowns for the history views. The final order comes from the league's playoff bracket
+/// (champion, runner-up, third-place winner, fourth, then 5th-8th of the table), and each manager's move from
+/// `split_results`, which the rollover wrote.
 public class SeasonBreakdown(NpgsqlDataSource db, LeagueService league)
 {
-    static readonly string[] StageOrder = ["final", "third", "semi"];
-
     public async Task<LeagueBreakdown?> For(Guid leagueId)
     {
         if (await league.League(leagueId) is not { } view) return null;
@@ -43,35 +37,10 @@ public class SeasonBreakdown(NpgsqlDataSource db, LeagueService league)
             while (await r.ReadAsync()) moves[r.GetGuid(0)] = (r.GetInt16(1), r.GetString(2));
         }
 
-        // Playoff series from the fixtures: one per (stage, round), first to the majority of its games.
-        var series = view.Fixtures.Where(f => f.Stage != "regular" && f.Status != "skipped")
-            .GroupBy(f => (f.Stage, f.Round))
-            .OrderBy(g => Array.IndexOf(StageOrder, g.Key.Stage)).ThenBy(g => g.Key.Round)
-            .Select(g =>
-            {
-                var games = g.OrderBy(f => f.Game).ToArray();
-                var first = games[0];
-                int hw = 0, aw = 0;
-                foreach (var f in games.Where(f => f.Status == "done"))
-                {
-                    // Seats can swap home and away between games of a series: count by seat.
-                    var winSeat = f.Winner == 0 ? f.Home.Seat : f.Away.Seat;
-                    if (winSeat == first.Home.Seat) hw++; else aw++;
-                }
-                var need = Ladder.Games(g.Key.Stage) / 2 + 1;
-                int? winner = hw >= need ? first.Home.Seat : aw >= need ? first.Away.Seat : null;
-                return new PlayoffSeries(g.Key.Stage, g.Key.Round, Ladder.Games(g.Key.Stage), first.Home, first.Away, hw, aw, winner, games);
-            }).ToArray();
-
-        // Final order, as the rollover works it out.
-        var order = new List<int>();
-        foreach (var stage in new[] { "final", "third" })
-            if (series.FirstOrDefault(s => s.Stage == stage && s.WinnerSeat is not null) is { } s)
-            {
-                var loser = s.WinnerSeat == s.Home.Seat ? s.Away.Seat : s.Home.Seat;
-                order.Add(s.WinnerSeat!.Value); order.Add(loser);
-            }
-        order.AddRange(view.Table.Select(r => r.Seat).Where(s => !order.Contains(s)));
+        // Final order once the playoffs are decided; until then (and in a Starter League) the table.
+        var po = view.Playoffs;
+        var order = po?.Places is { } places ? places.Select(p => p.Seat).ToList() : view.Table.Select(r => r.Seat).ToList();
+        var decided = po?.Places is not null;
 
         var starter = view.Starter;
         var tier = view.Tier;
@@ -79,13 +48,7 @@ public class SeasonBreakdown(NpgsqlDataSource db, LeagueService league)
         {
             var t = view.Table.First(r => r.Seat == seat);
             var place = i + 1;
-            string? finish = starter || !finished ? null : place switch
-            {
-                1 when series.Any(s => s.Stage == "final" && s.WinnerSeat is not null) => "Champion",
-                2 when series.Any(s => s.Stage == "final" && s.WinnerSeat is not null) => "Runner-up",
-                3 when series.Any(s => s.Stage == "third" && s.WinnerSeat is not null) => "Third",
-                _ => null,
-            };
+            string? finish = !decided || starter ? null : place switch { 1 => "Champion", 2 => "Runner-up", 3 => "Third", _ => null };
             string? move = null, outcome = null;
             if (t.ClubId is { } club && moves.TryGetValue(club, out var m))
             {
@@ -100,7 +63,7 @@ public class SeasonBreakdown(NpgsqlDataSource db, LeagueService league)
             return new FinalRow(place, seat, t.ClubId, t.Name, t.Cpu, t.Place, t.Wins, t.Losses, t.Points, t.KillDiff, finish, move, outcome);
         }).OrderBy(r => r.Place).ToArray();
 
-        return new(view, finished, seasonBreak && !starter, rows, series, Rules(starter, tier, bottom, seasonBreak));
+        return new(view, finished, seasonBreak && !starter, rows, Rules(starter, tier, bottom, seasonBreak));
     }
 
     // The rollover's rules for this league (LeagueService.Rollover), in words.
