@@ -110,6 +110,24 @@
   .stat { font-size: 12px; }
   .stat .row { justify-content: space-between; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  /* "i" buttons on the player sheet: tap to open a plain-words note on what a stat does in the match sim */
+  .ibtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; padding: 0; margin: 0 0 0 5px;
+    border: 1px solid var(--dim); border-radius: 50%; background: none; color: var(--dim); font: italic 700 10px/1 Georgia, serif; text-transform: none; letter-spacing: 0; vertical-align: 1px; flex: none; }
+  .ibtn::after { content: ''; position: absolute; inset: -9px; }   /* ~33px tap target around the 15px icon */
+  .ibtn:hover, .ibtn.on { border-color: var(--accent); color: var(--accent); }
+  .ibtn.on { background: var(--accent); color: var(--bg); }
+  .stat .lbl { display: inline-flex; align-items: center; }
+  .pinfo { grid-column: 1 / -1; background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.45; animation: pinfo .15s ease; }
+  @keyframes pinfo { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+  .pinfo h4 { margin: 0 0 2px; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+  .pinfo h4 button { border: 0; background: none; color: var(--dim); padding: 0 2px; font-size: 16px; line-height: 1; }
+  .pinfo p { margin: 4px 0 0; }
+  .pinfo .you { color: var(--accent); }
+  .pinfo .dim { color: var(--dim); }
+  .section .ibtn { vertical-align: 0; }
+  .pbody > .pinfo { margin: 12px 0 0; } .section + .pinfo { margin: 6px 0; }
+  .ph .ovr .ibtn { margin-left: 4px; vertical-align: 0; }
   .tag { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 12px; }
   .section { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 4px; }
   .seg { display: flex; gap: 6px; }
@@ -765,9 +783,66 @@ const day = d => new Date(d).toLocaleDateString([], { month: 'short', day: 'nume
 const seasonName = s => s == null ? 'Before the league' : `Season ${s}`;
 const KIND = { league: 'League', playoff: 'Playoffs', friendly: 'Friendly' };
 
+// What each number on the player sheet means, in plain words, with how the match sim uses it (prototype/phase0/src/sim.js:
+// unit setup, refreshStats, wantsShop, the fight check and the last-hit roll). `you(v, p)` turns this player's value into
+// what it does for them. Keep these in step with the sim when its formulas change.
+const signed = n => (n >= 0 ? '+' : '−') + Math.abs(n) + '%';
+const OVR_WEIGHTS = {   // the same weights the Season break uses to recompute OVR (League.cs)
+  Top:     { mec: 20, lan: 25, tf: 20, mac: 15, con: 10, com: 10 },
+  Jungle:  { mec: 15, lan: 5,  tf: 20, mac: 30, con: 10, com: 20 },
+  Mid:     { mec: 25, lan: 25, tf: 20, mac: 15, con: 10, com: 5 },
+  Carry:   { mec: 30, lan: 20, tf: 25, mac: 5,  con: 15, com: 5 },
+  Support: { mec: 10, lan: 15, tf: 20, mac: 20, con: 10, com: 25 },
+};
+const STAT_INFO = {
+  mec: { what: 'Raw skill with the champion: aim, combos and ability timing.',
+    sim: 'Scales every hit and ability. 50 is par; each 25 points is about 10% more (or less) damage, so 100 hits 20% harder than 50.',
+    you: v => `${signed(Math.round((v - 50) / 2.5))} damage and ability power compared with a 50.` },
+  lan: { what: 'Farming and trading in the first minutes, one on one.',
+    sim: 'Only the killing blow on a minion pays gold, and Laning sets how often they land it. It also adds damage to minions, extra XP in the first 1:15, and makes them pick trades they can win instead of trading evenly.',
+    you: v => `Lands about ${Math.round(Math.max(.05, Math.min(.9, .15 + (v - 20) / 130)) * 100)}% of last hits while farming.` },
+  tf: { what: 'Positioning and target choice when both teams collide.',
+    sim: 'In fights with 5 or more champions their damage runs from 0.9x at 0 to 1.1x at 100. Higher Teamfight also makes them readier to step into a fight.',
+    you: v => `${signed(Math.round((v - 50) / 5))} damage in big fights compared with a 50.` },
+  mac: { what: 'Map sense: when to go back and shop, and when to take objectives.',
+    sim: 'Gold does nothing until it is spent at base. High Macro clears the wave and recalls as soon as the next item is affordable; low Macro sits on gold and walks away from full waves. They also back off a little sooner when hurt, and the team\'s average Macro sets how often it commits to objectives.',
+    you: v => v >= 70 ? 'Goes back to shop as soon as they can afford their next item.' : `Waits until about ${(70 - v) * 14} gold past their next item before going back.` },
+  con: { what: 'How steady they are from one match to the next.',
+    sim: 'Every match rolls a form swing for each player: up to ±8% power at 0, about ±4% at 50 and under ±1% at 100. Low Consistency also makes their fight-or-run calls more erratic.',
+    you: v => `Form can swing up to ±${(8 * (1 - v / 110)).toFixed(1)}% on the day.` },
+  com: { what: 'Calling plays and moving as five.',
+    sim: 'Before a fight, each champion sizes up nearby allies against nearby enemies, boosted or cut by the group\'s average Comms (0.8x at 0, 1.2x at 100). High-Comms groups trust each other and engage together; low-Comms groups hold back.',
+    you: v => `A group at this level fights as if ${signed(Math.round((v - 50) / 2.5))} stronger.` },
+};
+const OTHER_INFO = {
+  ovr: { title: 'OVR and POT',
+    body: p => `<p><b>OVR</b> is a summary: the six stats blended with weights for the player's role. For a ${p.role}: ${
+      Object.entries(OVR_WEIGHTS[p.role] || OVR_WEIGHTS.Top).map(([k, w]) => `${STAT_NAMES[k]} ${w}%`).join(', ')}.</p>
+      <p class="dim">Matches never read OVR. Each stat is used on its own, so two players with the same OVR can play very differently.</p>
+      <p><b>POT ${p.potLow}-${p.potHigh}</b> is the scouts' range for the OVR they could peak at. Players 24 and under grow toward it at each Season break, 25 and 26 hold steady, and from 27 they start to decline.</p>` },
+  traits: { title: 'Traits',
+    body: () => `<p>Scouting notes on how this player likes to play.</p><p class="dim">They're flavour for now: matches don't read traits. The six stats and the champion pool decide how they play.</p>` },
+  pool: { title: 'Champion pool',
+    body: () => `<p>Mastery from 0 to 100 on each champion they know.</p>
+      <p>In a match, their best three champions with 50 or more count as mastered. On one of those their power runs from 0.85x at 0 to 1.10x at 100 (80 is +5%). On any other champion they play at mastery 35 (0.94x, about 6% weaker). Playing a champion outside its role costs another 10%.</p>
+      <p class="dim">The draft AI also tries to take, or deny, champions a player has mastered.</p>` },
+};
+// The open note (stat key or ovr/traits/pool), or null. Tapping the same "i" again closes it.
+const ibtn = (k, label) => `<button class="ibtn ${state.pinfo === k ? 'on' : ''}" data-info="${k}" aria-label="What does ${esc(label)} mean?" aria-expanded="${state.pinfo === k}">i</button>`;
+function infoHtml(k) {
+  const p = state.player, close = `<button data-info="${k}" aria-label="Close">×</button>`;
+  if (STAT_INFO[k]) {
+    const s = STAT_INFO[k], v = p.stats[k];
+    return `<div class="pinfo" role="note"><h4>${STAT_NAMES[k]}${close}</h4><p>${s.what}</p><p><b>In matches:</b> ${s.sim}</p>
+      <p class="you"><b>${esc(p.handle)} (${v}):</b> ${s.you(v)}</p></div>`;
+  }
+  const o = OTHER_INFO[k];
+  return o ? `<div class="pinfo" role="note"><h4>${o.title}${close}</h4>${o.body(p)}</div>` : '';
+}
+
 async function openPlayer(id, tab = 'overview') {
   const [p] = await Promise.all([api('/players/' + id), gameData().catch(() => null)]);
-  state.player = p; state.seasons = 1; state.ptab = tab; state.pscope = state.pscope || 'all'; state.career = {};
+  state.player = p; state.seasons = 1; state.ptab = tab; state.pinfo = null; state.pscope = state.pscope || 'all'; state.career = {};
   renderSheet();
   $('scrim').classList.add('open'); $('sheet').classList.add('open');
   loadCareer();
@@ -791,10 +866,17 @@ function renderSheet() {
     <div class="ph"><div class="row spread"><div class="row">${face(p, p.clubId, 'lg')}
       <div><h2>${esc(p.handle)}</h2><div class="sub">${p.role} · ${esc(p.archetype)} · age ${p.age}</div>
       <div class="sub">${p.retired ? 'Retired' : p.clubName ? esc(p.clubName) : 'Free agent'}</div></div></div>
-      <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}</span></div></div></div>
+      <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}${ibtn('ovr', 'OVR and POT')}</span></div></div></div>
     <div class="pbody" data-tab="${tab}">${body}</div>
     <nav class="pnav" id="pnav">${PTABS.map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${picon(k)}${n}</button>`).join('')}</nav>`;
   $('sheet').querySelector('.pbody').scrollTop = keepScroll;
+  $('sheet').onclick = e => {
+    const b = e.target.closest('[data-info]'); if (!b) return;
+    const k = b.dataset.info; state.pinfo = state.pinfo === k ? null : k;
+    if (state.pinfo && state.ptab !== 'overview') state.ptab = 'overview';
+    window.buzz?.('light'); renderSheet();
+    if (state.pinfo) $('sheet').querySelector('.pinfo')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
   $('pnav').onclick = e => { const b = e.target.closest('button[data-t]'); if (!b || b.dataset.t === state.ptab) return; state.ptab = b.dataset.t; window.buzz?.('light'); renderSheet(); };
   $('pscope')?.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; state.pscope = b.dataset.s; renderSheet(); loadCareer(); });
   $('seg')?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { state.seasons = +b.dataset.s; renderSheet(); } });
@@ -823,8 +905,11 @@ const kpis = t => `<div class="kpis">
 function overviewHtml() {
   const p = state.player, c = state.club, rules = state.rules;
   const mine = c && p.clubId === c.id;
-  const stats = Object.entries(STAT_NAMES).map(([k, n]) => `
-    <div class="stat"><div class="row"><span>${n}</span><b>${p.stats[k]}</b></div><div class="bar"><i style="width:${p.stats[k]}%"></i></div></div>`).join('');
+  // Two stats per row; an open note sits full-width under the row its stat is in.
+  const keys = Object.keys(STAT_NAMES);
+  const stats = keys.map((k, i) => `
+    <div class="stat"><div class="row"><span class="lbl">${STAT_NAMES[k]}${ibtn(k, STAT_NAMES[k])}</span><b>${p.stats[k]}</b></div><div class="bar"><i style="width:${p.stats[k]}%"></i></div></div>`
+    + (i % 2 && keys.slice(i - 1, i + 1).includes(state.pinfo) ? infoHtml(state.pinfo) : '')).join('');
   let action = '';
   if (mine) {
     action = `<div class="offer"><div class="note">Contract: ${fmt(p.wage)}/season, ${p.contractSeasons} season(s) left.</div>
@@ -849,9 +934,9 @@ function overviewHtml() {
   const all = state.career.all;
   const snap = all && !all.error && all.totals.games
     ? `<div class="section">Career</div><div id="snap" style="cursor:pointer">${kpis(all.totals)}</div>` : '';
-  return `<div class="stats">${stats}</div>${snap}
-    <div class="section">Traits</div><div class="tags">${p.traits.map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="sub">None</span>'}</div>
-    <div class="section">Champion pool</div><div class="tags">${p.mastery.map(m => `<span class="tag">${esc(champName(m.championId))} · ${m.value}</span>`).join('')}</div>
+  return `${state.pinfo === 'ovr' ? infoHtml('ovr') : ''}<div class="stats">${stats}</div>${snap}
+    <div class="section">Traits${ibtn('traits', 'Traits')}</div>${state.pinfo === 'traits' ? infoHtml('traits') : ''}<div class="tags">${p.traits.map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="sub">None</span>'}</div>
+    <div class="section">Champion pool${ibtn('pool', 'Champion pool')}</div>${state.pinfo === 'pool' ? infoHtml('pool') : ''}<div class="tags">${p.mastery.map(m => `<span class="tag">${esc(champName(m.championId))} · ${m.value}</span>`).join('')}</div>
     ${action}`;
 }
 

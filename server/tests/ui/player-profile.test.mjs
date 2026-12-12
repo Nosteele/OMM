@@ -67,6 +67,24 @@ for (const engine of ENGINES) {
       // The bottom tabs stay on screen (pinned inside the sheet) after scrolling.
       const nav = await page.locator('#pnav').boundingBox();
       assert.ok(nav && nav.y + nav.height <= 844 + 1, 'tab bar inside the viewport');
+
+      // Every stat has an "i" that opens a note (from any tab, it jumps to Overview); tapping it again closes it.
+      await page.click('.ibtn[data-info="ovr"]');
+      await page.waitForSelector('#pnav button.on[data-t="overview"]');
+      assert.match(await page.textContent('.pinfo'), /For a Mid/);
+      for (const k of ['mec', 'lan', 'tf', 'mac', 'con', 'com', 'traits', 'pool']) {
+        await page.click(`.ibtn[data-info="${k}"]`);
+        assert.equal(await page.locator('.pinfo').count(), 1, `${k}: one note open`);
+        assert.equal(await page.getAttribute(`.ibtn[data-info="${k}"]`, 'aria-expanded'), 'true');
+      }
+      assert.match(await page.textContent('.pinfo'), /mastery/i);
+      await page.click('.ibtn[data-info="pool"]');
+      assert.equal(await page.locator('.pinfo').count(), 0, 'tapping the same i closes the note');
+      await page.click('.ibtn[data-info="mec"]');
+      await page.click('.pinfo h4 button');
+      assert.equal(await page.locator('.pinfo').count(), 0, 'the × closes the note');
+      const sheet = await page.$eval('#sheet', el => [el.scrollWidth, el.clientWidth]);
+      assert.ok(sheet[0] <= sheet[1], 'no sideways scroll in the sheet');
       assert.deepEqual(errors, []);
       await ctx.close();
     } finally { await browser.close(); }
