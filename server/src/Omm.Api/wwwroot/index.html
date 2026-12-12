@@ -385,12 +385,6 @@
     body:not(.phone) .app:not(.wide) { max-width: 1040px; padding-bottom: 32px; }
     body:not(.phone) .app.coached:not(.wide) { padding-bottom: 230px; }
     body:not(.phone) #viewTitle { display: none; }
-    body:not(.phone) nav.tabbar { top: calc(12px + env(safe-area-inset-top)); bottom: auto; width: 460px; max-width: none; background: none; border: 0; padding: 0;
-      -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 6; grid-template-columns: repeat(4, auto); justify-content: center; gap: 4px; }
-    body:not(.phone) nav.tabbar button { flex-direction: row; gap: 7px; padding: 8px 12px; border-radius: 9px; font-size: 13px; min-height: 0; }
-    body:not(.phone) nav.tabbar button svg { width: 17px; height: 17px; }
-    body:not(.phone) nav.tabbar button.on { background: var(--panel2); }
-    body:not(.phone) nav.tabbar button.on::before { display: none; }
     body:not(.phone) .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
     body:not(.phone) .cols > .card, body:not(.phone) .stack > .card { margin-bottom: 0; }
     body:not(.phone) .stack { display: flex; flex-direction: column; gap: 14px; }
@@ -402,29 +396,33 @@
     body:not(.phone) .grid3 { grid-template-columns: repeat(6, 1fr); }
     body:not(.phone) .grid3 .span3 { grid-column: span 6; }
     body:not(.phone) .club-bar { max-width: 520px; margin-left: auto; }
-    body:not(.phone) header { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; padding-left: 18px; padding-right: 18px; }
-    body:not(.phone) header .club-bar { grid-column: 1 / -1; }
+    /* Header: brand | tabs | club picker on one row, roster and bank under it. */
+    body:not(.phone) header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 14px; padding-left: 18px; padding-right: 18px; }
+    body:not(.phone) header > .row.spread { display: contents; }
+    body:not(.phone) header .brand { grid-column: 1; grid-row: 1; }
+    body:not(.phone) header > .row.spread > .row { grid-column: 3; grid-row: 1; }
+    body:not(.phone) header .club-bar { grid-column: 1 / -1; grid-row: 2; }
+    body:not(.phone) #clubSel { max-width: 180px; }
     body:not(.phone) .sheet { max-width: 520px; }
     body:not(.phone) .coach { bottom: 16px; }   /* no bottom tab bar to sit above */
-    body:not(.phone) nav.tabbar { left: calc(max(0px, (100vw - 1040px) / 2) + 96px); transform: none; justify-content: start; }
     body:not(.phone) .club-bar { display: flex; gap: 8px; max-width: none; margin-top: 8px; }
     body:not(.phone) .meter { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
     body:not(.phone) .meter .bar { width: 56px; margin: 0; }
+    body:not(.phone) header .club-bar { justify-content: flex-end; }
     body:not(.phone) .meter .msub { margin: 0; }
-  }
-  @media (min-width: 1180px) {
-    body:not(.phone) header { grid-template-columns: auto 1fr auto; }
-    body:not(.phone) header > .row.spread { display: contents; }
-    body:not(.phone) header .club-bar { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
-    body:not(.phone) header .meter .msub { display: none; }
-    body:not(.phone) header .meter .bar { display: none; }
-    body:not(.phone) header .meter { gap: 8px; padding: 6px 11px; }
   }
   /* fullscreen match viewing: the match page asks for it (OMM_FULLSCREEN below); the arena covers the whole screen */
   body.match-full { overflow: hidden; }
   body.match-full #arena { position: fixed; inset: 0; z-index: 100; background: #10131a; }
   body.match-full .matchbar { display: none; }
   body.match-full #matchFrame, body.match-full.phone #matchFrame { height: 100dvh; }
+  /* Wide screens: the tab bar moves into the header (placeTabs), in the flow so it can't overlap or wrap. */
+  header > nav.tabbar { position: static; transform: none; width: auto; max-width: none; grid-column: 2; grid-row: 1; justify-self: start; min-width: 0;
+    display: flex; gap: 2px; background: none; border: 0; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; z-index: auto; }
+  header > nav.tabbar button { flex-direction: row; gap: 6px; padding: 8px 10px; border-radius: 9px; font-size: 13px; min-height: 0; white-space: nowrap; }
+  header > nav.tabbar button svg { width: 16px; height: 16px; flex: none; }
+  header > nav.tabbar button.on { background: var(--panel2); }
+  header > nav.tabbar button.on::before { display: none; }
 </style>
 </head>
 <body>
@@ -1466,7 +1464,15 @@ function renderCoach() {
 // ---------- boot ----------
 {
   const pv = document.getElementById('phoneView');
-  const setPhone = on => { document.body.classList.toggle('phone', on); pv.checked = on; localStorage.setItem('omm.phoneView', on ? '1' : ''); };
+  // Wide screens show the tabs in the header; phones and Phone view keep the bar pinned to the bottom.
+  const wideMq = matchMedia('(min-width: 900px)');
+  const placeTabs = () => {
+    const nav = $('tabbar'), header = document.querySelector('header'), wide = wideMq.matches && !document.body.classList.contains('phone');
+    if (wide && nav.parentNode !== header) header.appendChild(nav);
+    else if (!wide && nav.parentNode === header) document.body.insertBefore(nav, $('coach'));
+  };
+  wideMq.addEventListener('change', placeTabs);
+  const setPhone = on => { document.body.classList.toggle('phone', on); pv.checked = on; localStorage.setItem('omm.phoneView', on ? '1' : ''); placeTabs(); };
   pv.onchange = () => setPhone(pv.checked);
   setPhone(!!localStorage.getItem('omm.phoneView'));
 }
