@@ -183,6 +183,10 @@ public static class Ladder
         return Enumerable.Range(0, StarterMinRounds).Select(i => first.AddHours(i)).Where(k => k <= latest).ToArray();
     }
 
+    /// How a final place 1-8 reads as a playoff result (places 1-4 come from the playoffs). Null outside the top 4 and in Starter Leagues.
+    public static string? PlayoffFinish(int place, bool starter) => starter ? null : place switch
+        { 1 => "champion", 2 => "runner-up", 3 => "third", 4 => "fourth", _ => null };
+
     /// Games needed to take a playoff series.
     public static int Games(string stage) => stage switch { "semi" => 3, "final" => 5, _ => 1 };
 

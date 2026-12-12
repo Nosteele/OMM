@@ -369,6 +369,37 @@
   .tier.me .tnum { background: var(--accent); color: #fff; }
   .pill.on { color: var(--accent); border-color: var(--accent); }
   .ledger { padding: 3px 0; }
+  /* playoffs: semis on the left, final and third-place game on the right; tap a series for its games */
+  .po-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .po-champ { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; padding: 12px; border-radius: 12px;
+    background: radial-gradient(120% 140% at 0% 0%, rgba(232,197,71,.28), transparent 60%), rgba(232,197,71,.06); border: 1px solid rgba(232,197,71,.45); }
+  .po-champ .cup { font-size: 30px; line-height: 1; }
+  .po-champ b { font-size: 17px; display: block; }
+  .po-champ.me { box-shadow: 0 0 0 2px rgba(232,197,71,.35), 0 0 24px rgba(232,197,71,.2); }
+  .bracket { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; margin-top: 8px; }
+  .bracket .col { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+  .bracket .col-l .ser { position: relative; }
+  .bracket .col-l .ser::after { content: ''; position: absolute; right: -10px; top: 50%; width: 10px; border-top: 1px solid var(--line); }
+  .bracket .col-l { position: relative; }
+  .bracket .col-l::after { content: ''; position: absolute; right: -10px; top: 25%; bottom: 25%; border-right: 1px solid var(--line); }
+  .bracket .col-r .ser.final { position: relative; }
+  .bracket .col-r .ser.final::before { content: ''; position: absolute; left: -9px; top: 50%; width: 9px; border-top: 1px solid var(--line); }
+  .ser { display: block; width: 100%; text-align: left; padding: 0; overflow: hidden; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+  .ser .lbl { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    color: var(--dim); padding: 5px 8px 3px; }
+  .ser .lbl .live { color: var(--warn); }
+  .ser .sd { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; padding: 5px 8px; border-top: 1px solid var(--line); font-size: 13px; }
+  .ser .sd .seed { color: var(--dim); font-size: 11px; font-weight: 700; text-align: center; }
+  .ser .sd .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ser .sd .w { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 12px; text-align: right; }
+  .ser .sd.won .nm { font-weight: 700; } .ser .sd.won .w { color: var(--good); }
+  .ser .sd.lost { color: var(--dim); }
+  .ser .sd.me { background: rgba(79,140,255,.13); }
+  .ser .sd.tbd { color: var(--dim); font-style: italic; }
+  .ser.final { border-color: rgba(232,197,71,.5); }
+  .ser.final .lbl { color: var(--carry); }
+  .ser.projected { border-style: dashed; background: transparent; }
+  .po-games .fx2 { grid-template-columns: 30px 1fr auto auto; }
   /* player sheet */
   .sheet { box-shadow: 0 -10px 40px rgba(0,0,0,.5); border-top: 1px solid var(--line); }
   .ph .ovr { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
@@ -748,7 +779,8 @@ function leagueSummary() {
   const split = v.split ? `Season ${v.split.season} · Week ${v.split.week} of 4${v.split.state === 'playoffs' ? ' · Playoffs' : ''}` : '';
   let zone = null;
   if (L?.starter) zone = { cls: '', text: `Starter League · joins the ladder ${when(v.nextDrawAt)}` };
-  else if (me?.zone === 'playoffs') zone = { cls: 'good', text: v.split?.state === 'playoffs' ? 'In the playoffs' : 'Playoff spot' };
+  else if (playoffStatus(L, c.id)) zone = playoffStatus(L, c.id);
+  else if (me?.zone === 'playoffs') zone = { cls: 'good', text: 'Playoff spot' };
   else if (me?.zone === 'down') zone = { cls: 'bad', text: 'Relegation zone' };
   else if (me && L) { const gap = (L.table[3]?.points ?? 0) - me.points; zone = { cls: '', text: gap > 0 ? `${gap} pt${gap === 1 ? '' : 's'} off the playoffs` : 'Level with the top 4' }; }
   return { v, L, me, form, split, zone, last: mineDone[mineDone.length - 1] || null, size: L?.table.length || 0 };
@@ -914,6 +946,74 @@ const inTime = d => { const m = Math.round((new Date(d) - leagueNow()) / 60000);
 const shortDate = d => { const t = new Date(d), today = new Date(leagueNow()).toDateString() === t.toDateString();
   return (today ? 'Today' : t.toLocaleDateString([], { month: 'short', day: 'numeric' })) + ', ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 const stageName = f => f.stage === 'regular' ? `R${f.round}` : f.stage === 'semi' ? `SF G${f.game}` : f.stage === 'final' ? `F G${f.game}` : '3rd';
+// ---------- playoffs ----------
+// The top 4 of the table play a bracket at the weekend: semis (1st v 4th, 2nd v 3rd, best of 3) Saturday, then the final
+// (best of 5) and the third-place game Sunday. The server sends the bracket with the league (`league.playoffs`).
+const seriesSides = s => [s.home, s.away].filter(Boolean);
+const isMine = (side, clubId) => side && side.clubId === clubId;
+// The club's playoff situation for the status chip, or null if it isn't in the playoffs (or they haven't started).
+function playoffStatus(L, clubId) {
+  const P = L?.playoffs; if (!P || P.state === 'projected') return null;
+  const [s1, s2, fin, third] = P.series;
+  const inS = s => seriesSides(s).some(x => isMine(x, clubId));
+  const won = s => s.winnerSeat != null && seriesSides(s).find(x => x.seat === s.winnerSeat)?.clubId === clubId;
+  if (P.champion && P.champion.clubId === clubId) return { cls: 'good', text: '🏆 Champions' };
+  if (inS(fin)) return fin.status === 'done' ? { cls: '', text: 'Runner-up' } : { cls: 'good', text: 'In the final' };
+  if (inS(third)) return third.status === 'done' ? { cls: '', text: won(third) ? 'Third place' : 'Fourth place' } : { cls: '', text: 'Third-place game' };
+  if (inS(s1) || inS(s2)) { const s = inS(s1) ? s1 : s2; return s.status === 'done' && !won(s) ? { cls: '', text: 'Out in the semis' } : { cls: 'good', text: 'In the semifinals' }; }
+  return null;
+}
+// "Sat 8pm": fits the narrow series boxes on a phone.
+const shortWhen = d => { const t = new Date(d), h = t.getHours(), m = t.getMinutes();
+  return `${t.toLocaleDateString([], { weekday: 'short' })} ${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
+const cleanName = n => esc(String(n).replace(/ CPU$/, ''));
+function seriesHtml(s, clubId, projected, cls = '') {
+  const label = s.stage === 'semi' ? `SF${s.round}` : s.stage === 'final' ? 'Final' : '3rd place';
+  const status = s.status === 'live' ? '<span class="live">Live</span>' : s.status === 'done' ? 'Done' : shortWhen(s.kickoffAt);
+  const tbd = s.stage === 'final' ? 'Winner SF' : 'Loser SF';
+  const side = (x, i) => {
+    if (!x) return `<div class="sd tbd"><span class="seed"></span><span class="nm">${tbd}${i + 1}</span><span class="w"></span></div>`;
+    const res = s.winnerSeat == null ? '' : s.winnerSeat === x.seat ? 'won' : 'lost';
+    return `<div class="sd ${res} ${isMine(x, clubId) ? 'me' : ''}"><span class="seed">${x.seed || ''}</span><span class="nm">${cleanName(x.name)}</span>
+      <span class="w">${s.status === 'tbd' ? '' : x.wins}</span></div>`;
+  };
+  return `<button class="ser ${s.stage} ${projected ? 'projected' : ''} ${cls}" data-series="${s.stage}${s.round}" ${s.games.length ? '' : 'tabindex="-1"'}>
+    <div class="lbl"><span>${label} · Bo${s.bestOf}</span><span>${status}</span></div>${side(s.home, 0)}${side(s.away, 1)}</button>`;
+}
+function bracketHtml(L, clubId) {
+  const P = L.playoffs; if (!P) return '';
+  const projected = P.state === 'projected';
+  const played = L.table.some(r => r.wins + r.losses > 0);
+  const [s1, s2, fin, third] = P.series;
+  const champ = P.champion;
+  const sub = projected ? (played ? 'If the table ended now. The top 4 make it.' : 'The top 4 of the table make it.')
+    : P.state === 'done' ? 'Final places: the playoffs decide 1st to 4th.' : 'Tap a series for its games and replays.';
+  return `<div class="card" id="poCard"><div class="po-head"><h3>${projected ? 'Playoff picture' : 'Playoffs'}</h3>
+      <span class="sub">${projected ? `Semis ${when(s1.kickoffAt)}` : P.state === 'done' ? 'Done' : P.state === 'finals' ? `Final ${when(fin.kickoffAt)}` : `Semis ${when(s1.kickoffAt)}`}</span></div>
+    <div class="sub">${sub}</div>
+    ${champ ? `<div class="po-champ ${champ.clubId === clubId ? 'me' : ''}"><span class="cup">🏆</span><div><span class="eyebrow">${champ.clubId === clubId ? 'You won the league' : 'Champion'}</span>
+      <b>${cleanName(champ.name)}</b><span class="sub">${L.tier > 0 ? 'Goes up a tier at the rollover' : 'Apex champion'}</span></div></div>` : ''}
+    <div class="bracket"><div class="col col-l">${seriesHtml(s1, clubId, projected)}${seriesHtml(s2, clubId, projected)}</div>
+      <div class="col col-r">${seriesHtml(fin, clubId, projected)}${seriesHtml(third, clubId, projected)}</div></div>
+    <div class="legend"><span>Semis best of 3 · Final best of 5 · Third place one game</span></div></div>`;
+}
+function openSeries(L, key) {
+  const s = L.playoffs?.series.find(x => x.stage + x.round === key); if (!s || !s.games.length) return;
+  const c = state.club, byId = Object.fromEntries(L.fixtures.map(f => [f.id, f]));
+  const name = s.stage === 'semi' ? `Semifinal ${s.round}` : s.stage === 'final' ? 'Final' : 'Third-place game';
+  const [h, a] = [s.home, s.away];
+  const rows = s.games.map(id => byId[id]).filter(Boolean).map(f => {
+    const done = f.status === 'done', w = done ? (f.winner === 0 ? f.home : f.away) : null;
+    return `<div class="fx2"><div class="stage">G${f.game}</div><div>${done ? `<b>${cleanName(w.name)}</b> win` : `<span class="sub">${when(f.kickoffAt)}</span>`}
+      <div class="sub">${done ? `${f.homeKills}-${f.awayKills} kills · ${Math.floor(f.durationS / 60)} min` : 'Not played yet'}</div></div><span></span>
+      ${done ? `<button class="ghost sm" data-watch="${f.id}">▶ Watch</button>` : '<span></span>'}</div>`;
+  }).join('');
+  $('sheet').classList.remove('player');
+  $('sheet').innerHTML = `<h2>${name}</h2><div class="sub">${cleanName(h.name)} ${h.wins}-${a.wins} ${cleanName(a.name)} · best of ${s.bestOf}${s.status === 'done' ? '' : ` · first to ${Math.floor(s.bestOf / 2) + 1}`}</div>
+    <div class="po-games" style="margin-top:8px">${rows}</div>`;
+  $('sheet').querySelectorAll('[data-watch]').forEach(b => b.onclick = () => { closeSheet(); watchFixture(b.dataset.watch); });
+  $('scrim').classList.add('open'); $('sheet').classList.add('open');
+}
 async function loadLeague() {
   const c = state.club, el = $('leagueBody');
   if (!c) { el.innerHTML = '<div class="card"><h3>No club yet</h3><div class="sub">Create a club to join the ladder.</div></div>'; return; }
@@ -946,7 +1046,9 @@ async function loadLeague() {
         <td>${r.wins}-${r.losses}</td><td class="n">${r.killDiff > 0 ? '+' : ''}${r.killDiff}</td><td class="n"><b>${r.points}</b></td></tr>`).join('')}</table>
       <div class="legend">${L.starter ? '<span>Starter League: no playoffs and no relegation. Coins per win, and a payout by final place at Sunday’s rollover.</span>'
         : `<span><i class="lg-up"></i>Top 4: weekend playoffs, the champion goes up</span>${L.table.some(r => r.zone === 'down') ? '<span><i class="lg-down"></i>7th and 8th go down</span>' : '<span>Bottom tier: no relegation</span>'}`}</div></div>`;
-    const mine = L.fixtures.filter(f => f.home.clubId === c.id || f.away.clubId === c.id || (f.stage !== 'regular'));
+    if (L.playoffs) html += bracketHtml(L, c.id);
+    // Your games only; the whole playoff draw is in the bracket above.
+    const mine = L.fixtures.filter(f => f.home.clubId === c.id || f.away.clubId === c.id);
     const nextId = v.next?.id;
     html += `<div class="card"><h3>Fixtures and results</h3>${mine.filter(f => f.status !== 'skipped').map(f => {
       const home = f.home.clubId === c.id, involved = home || f.away.clubId === c.id;
@@ -966,8 +1068,8 @@ async function loadLeague() {
   // 4. The wider ladder and your past weeks.
   html += `<div class="card"><h3>Ladder</h3>${ladder.tiers.map(t => `<div class="tier ${t.tier === v.tier ? 'me' : ''}"><div class="tnum">${t.tier + 1}</div><div><b>${t.name}</b>
     <div class="sub">${t.leagues} league${t.leagues > 1 ? 's' : ''} · ${t.clubs} managers · ${t.cpuSeats} CPU seats</div></div><div>${t.tier === v.tier ? '<span class="pill on">You</span>' : ''}</div></div>`).join('') || '<div class="sub">The first draw hasn’t happened yet.</div>'}</div>`;
-  html += `<div class="card"><h3>History</h3>${hist.splits.map(h => `<div class="fx"><div class="sub">S${h.season} W${h.week}</div>
-      <div>${h.starter ? 'Starter League' : h.tierName} · ${ord(h.place)} · ${h.wins}-${h.losses}<div class="sub">${h.starter ? 'Joined the ladder' : h.move === 'up' ? '▲ Promoted' : h.move === 'down' ? '▼ Relegated' : 'Stayed'}</div></div>
+  html += `<div class="card"><div class="po-head"><h3>History</h3>${hist.titles ? `<span class="pill">🏆 ${hist.titles} title${hist.titles > 1 ? 's' : ''}</span>` : ''}</div>${hist.splits.map(h => `<div class="fx"><div class="sub">S${h.season} W${h.week}</div>
+      <div>${h.starter ? 'Starter League' : h.tierName} · ${h.playoff === 'champion' ? '🏆 Champion' : h.playoff === 'runner-up' ? 'Runner-up' : ord(h.place)} · ${h.wins}-${h.losses}<div class="sub">${h.starter ? 'Joined the ladder' : h.move === 'up' ? '▲ Promoted' : h.move === 'down' ? '▼ Relegated' : 'Stayed'}</div></div>
       <div class="sub">+${fmt(h.coins)}</div></div>`).join('') || '<div class="sub">No finished weeks yet.</div>'}
     ${hist.ledger.length ? `<div class="section">Recent coins</div>${hist.ledger.slice(0, 8).map(e => `<div class="row spread sub ledger"><span>${esc(e.reason)}</span><b style="color:${e.amount < 0 ? 'var(--bad)' : 'var(--good)'}">${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></div>`).join('')}` : ''}</div>`;
   if (dev) html += `<div class="card"><h3>Dev clock</h3><div class="sub">League time: ${new Date(dev.now).toLocaleString()}</div>
@@ -979,6 +1081,7 @@ async function loadLeague() {
       try { await api(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify(plan) }); toast('Game plan saved.', 'good'); loadLeague(); loadTutorial(); } catch (err) { toast(err.message, 'bad'); } };
   $('dpOpen').onclick = () => DraftPlan.open(state.club, v.draftPlan, () => { loadLeague(); loadTutorial(); }, { fresh: !v.draftPlan });
   el.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => watchFixture(b.dataset.watch));
+  $('poCard') && ($('poCard').onclick = e => { const b = e.target.closest('[data-series]'); if (b) openSeries(L, b.dataset.series); });
   if (state.tut && !state.tut.done) renderCoach();   // the coach's button depends on what the League tab shows
   $('devbar') && ($('devbar').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     b.disabled = true; b.textContent = 'Simming…';
