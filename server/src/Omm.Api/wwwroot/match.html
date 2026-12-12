@@ -154,39 +154,132 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .tac{background:var(--panel);border-radius:12px;padding:16px;margin-bottom:12px}
 .warn{color:var(--gold);font-size:12px}
 @media(max-width:760px){.lineups{grid-template-columns:minmax(0,1fr)}}
-/* match */
-.match{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
-.board{position:relative}
-#map{width:100%;aspect-ratio:1;display:block;image-rendering:pixelated;border-radius:14px;background:#17231c}
-.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:var(--panel);border-radius:12px;padding:10px 14px;margin-bottom:10px}
-.score .k{font:700 30px "Chakra Petch"}
-.score .r{text-align:right}
-.clock{font:600 20px "Chakra Petch";text-align:center}
-.lead{font-size:12px;text-align:center;color:var(--mute)}
-.ctrl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.ctrl button{padding:0 12px}
-.calls{background:var(--panel);border-radius:12px;padding:10px 12px;margin-bottom:10px}
-.calls .row button{flex:1 1 30%;font-size:13px;padding:0 8px}
-.champs{background:var(--panel);border-radius:12px;padding:6px 10px;margin-bottom:10px}
-.cr{display:grid;grid-template-columns:28px minmax(0,1fr) 30px 66px;gap:8px;align-items:center;padding:4px 0;font-size:13px}
-.cr svg{width:28px;height:28px}
-.cr .hp{height:5px;background:#000a;border-radius:3px;overflow:hidden;margin-top:3px}
-.cr .hp i{display:block;height:100%}
-.cr.dead{opacity:.4}
-.cr .kda{text-align:right;font-variant-numeric:tabular-nums}
-.cr .lv{font:600 13px "Chakra Petch";text-align:center}
+/* match: broadcast-style viewer (scoreboard on top, player cards on the sides, kill feed and callouts on the map) */
 .inv{display:flex;align-items:center;gap:2px;margin-top:3px;min-height:16px}
 .inv img,.inv i{width:16px;height:16px;image-rendering:pixelated;border-radius:3px;background:#0006;flex:none}
 .inv .eco{margin-left:auto;color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .inv .eco b{color:var(--gold);font-weight:600}
 #stats .inv{margin:0}#stats .inv img,#stats .inv i{width:20px;height:20px}
-.feed .item{color:var(--mute)}
+.px{width:12px;height:12px;fill:currentColor;flex:none;vertical-align:-1px}
+.sb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);background:#0b0e14;border:2px solid var(--line);border-radius:4px;overflow:hidden}
+.sb-tm{display:flex;align-items:center;gap:10px;padding:6px 10px;background:linear-gradient(90deg,color-mix(in srgb,var(--tide) 24%,transparent),transparent 70%);border-left:6px solid var(--tide)}
+.sb-tm.t1{flex-direction:row-reverse;text-align:right;border-left:0;border-right:6px solid var(--ember);background:linear-gradient(270deg,color-mix(in srgb,var(--ember) 24%,transparent),transparent 70%)}
+.sb-tm .ab{flex:none;display:grid;place-items:center;width:38px;height:38px;font:700 14px "Chakra Petch";color:#071019;background:var(--tide);clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)}
+.sb-tm.t1 .ab{background:var(--ember)}
+.sb-nm{flex:1 1 auto;display:flex;flex-direction:column;gap:3px;line-height:1.05}
+.sb-nm b{font:700 16px "Chakra Petch";text-transform:uppercase;letter-spacing:.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-tm.t1 .sb-nm{align-items:flex-end}
+.chips{display:flex;gap:4px;flex-wrap:wrap;min-height:16px}
+.chip{display:inline-flex;align-items:center;gap:3px;font:600 10px/1 "Chakra Petch";letter-spacing:.08em;text-transform:uppercase;padding:3px 5px;border-radius:2px;background:#ffffff12;color:var(--mute);white-space:nowrap}
+.chip.gold{background:color-mix(in srgb,var(--gold) 22%,transparent);color:var(--gold)}
+.chip.call{background:var(--ink);color:var(--bg)}
+.chip .pip{display:inline-block;width:6px;height:6px;background:#ffffff26}.chip .pip.on{background:var(--gold)}
+.sb-st{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+.sb-tm.t1 .sb-st{flex-direction:row-reverse}
+.sb-st span{display:flex;align-items:center;gap:4px;font:600 14px "Chakra Petch";color:var(--mute)}
+.sb-st span.gd{color:var(--gold)}
+.sb-st .k{font:700 34px/1 "Chakra Petch";color:var(--ink);min-width:1.3ch;text-align:center}
+.sb-tm.t0 .k{color:#bfe0ff}.sb-tm.t1 .k{color:#ffc6b8}
+.sb-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 16px;background:#151a24;border-inline:2px solid var(--line);min-width:104px}
+.sb-mid .clock{font:700 24px/1 "Chakra Petch";font-variant-numeric:tabular-nums}
+.sb-mid .live{font:700 10px/1 "Chakra Petch";letter-spacing:.16em;padding:3px 6px;border-radius:2px;background:#c8402f;color:#fff}
+.sb-mid .live.rp{background:var(--ink);color:var(--bg)}
+.sb-mid .lead{font:600 11px/1.1 "Chakra Petch";letter-spacing:.04em;color:var(--mute);text-align:center;white-space:nowrap}
+.sb-gold{display:flex;height:6px;margin-top:2px;background:var(--ember)}
+.sb-gold i{display:block;height:100%;background:var(--tide);transition:width .6s steps(6);border-right:2px solid #0b0e14}
+.bm{display:grid;grid-template-columns:240px minmax(0,1fr) 240px;grid-template-rows:repeat(5,minmax(0,1fr)) auto;gap:6px 8px;margin-top:8px}
+.stage{grid-column:2;grid-row:1/6;display:flex;flex-direction:column;gap:6px;align-items:center}
+.board{position:relative;overflow:hidden;width:100%;max-width:calc(100vh - 250px);min-width:min(100%,420px)}
+#map{width:100%;aspect-ratio:1;display:block;image-rendering:pixelated;border-radius:4px;border:2px solid var(--line);background:#17231c}
+.ctrl{display:flex;gap:4px;flex-wrap:wrap;width:100%;justify-content:center}
+.ctrl button{min-height:36px;padding:0 10px;border-radius:3px;font:600 12px "Chakra Petch";letter-spacing:.06em;text-transform:uppercase;background:#0b0e14}
+.ctrl button.on{background:var(--ink);color:var(--bg)}
+.calls{width:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#0b0e14;border:2px solid var(--line);border-left:5px solid var(--tide);border-radius:3px;padding:6px 8px}
+.calls .lbl{font:700 11px "Chakra Petch";letter-spacing:.12em;text-transform:uppercase;white-space:nowrap}
+.calls .lbl span{display:block;font-weight:600;color:var(--mute);letter-spacing:.06em}
+.calls button{flex:1 1 0;min-height:40px;padding:0 6px;border-radius:3px;font:600 12px "Chakra Petch";letter-spacing:.04em;text-transform:uppercase}
+.calls[hidden]{display:none}
+/* player cards */
+.pcard{position:relative;display:grid;grid-template-columns:68px minmax(0,1fr);gap:2px 8px;align-content:center;padding:6px 8px;background:#0b0e14;border:2px solid var(--line);border-left:5px solid var(--tide);border-radius:3px;overflow:hidden;min-height:0}
+.pcard.t1{grid-template-columns:minmax(0,1fr) 68px;border-left:2px solid var(--line);border-right:5px solid var(--ember);text-align:right}
+.pcard::before{content:"";position:absolute;inset:0;background:var(--cc);opacity:.13;pointer-events:none}
+.pcard .por{position:relative;grid-row:1/4;width:68px;height:68px;align-self:center}
+.pcard.t1 .por{grid-column:2;grid-row:1/4}
+.pcard .por img{width:68px;height:68px;image-rendering:pixelated;display:block}
+.pcard.t1 .por img{transform:scaleX(-1)}
+.pcard .por .lv{position:absolute;bottom:-2px;right:-2px;min-width:18px;padding:1px 3px;font:700 11px/1.1 "Chakra Petch";text-align:center;background:#0b0e14;border:1px solid var(--line);border-radius:2px}
+.pcard.t1 .por .lv{right:auto;left:-2px}
+.pcard .por .face{position:absolute;top:-2px;left:-2px;width:22px;height:22px;image-rendering:pixelated;border-radius:2px;border:1px solid #0b0e14;background:#1b2130}
+.pcard.t1 .por .face{left:auto;right:-2px}
+.pcard .por .rs{position:absolute;inset:0;display:none;place-items:center;font:700 22px "Chakra Petch";color:#fff;text-shadow:0 2px 0 #000}
+.pcard.dead .por img{filter:grayscale(1) brightness(.5)}.pcard.dead .por .rs{display:grid}
+.pcard .who{display:flex;align-items:baseline;gap:6px;line-height:1.1;overflow:hidden}
+.pcard.t1 .who{flex-direction:row-reverse}
+.pcard .who b{font:700 14px "Chakra Petch";text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .who small{font-size:11px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .ln{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;font-size:12px;color:var(--mute);white-space:nowrap}
+.pcard.t1 .ln{flex-direction:row-reverse}
+.pcard .ln .kda{font:700 20px "Chakra Petch";color:var(--ink);letter-spacing:.02em}
+.pcard .ln .g{color:var(--gold)}
+.pcard .hp{height:5px;background:#000a;overflow:hidden}
+.pcard .hp i{display:block;height:100%;background:var(--tide)}.pcard.t1 .hp i{background:var(--ember);margin-left:auto}
+.pcard .inv{grid-column:1/-1;margin-top:2px;gap:3px}.pcard.t1 .inv{flex-direction:row-reverse}
+.pcard .inv img,.pcard .inv i{width:20px;height:20px;border-radius:2px}
+.pcard.flash{animation:pcFlash .6s steps(3)}
+@keyframes pcFlash{0%{box-shadow:0 0 0 2px var(--gold) inset}100%{box-shadow:none}}
+.role{display:none}
+.pc0.r1,.pc1.r1{grid-row:1}.pc0.r2,.pc1.r2{grid-row:2}.pc0.r3,.pc1.r3{grid-row:3}.pc0.r4,.pc1.r4{grid-row:4}.pc0.r5,.pc1.r5{grid-row:5}
+.pc0{grid-column:1}.pc1{grid-column:3}
+/* kill feed and callouts, over the map */
+.kfeed{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;pointer-events:none;max-width:70%}
+.kf{display:flex;align-items:center;gap:4px;padding:2px 4px;background:#0b0e14e6;border:2px solid var(--line);border-radius:2px;animation:kfIn .25s steps(3)}
+.kf.t0{border-left:4px solid var(--tide)}.kf.t1{border-left:4px solid var(--ember)}
+.kf img{width:34px;height:34px;image-rendering:pixelated;border-radius:2px}
+.kf .vi{transform:scaleX(-1);filter:grayscale(.6)}
+.kf .x{display:grid;place-items:center;width:34px;height:34px;color:var(--mute)}.kf .x .px{width:16px;height:16px}
+.kf .ar{color:var(--gold)}.kf .ar .px{width:14px;height:14px}
+.kf.out{opacity:0;transition:opacity .4s}
+@keyframes kfIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.callout{position:absolute;left:0;right:0;top:34%;display:flex;justify-content:center;pointer-events:none}
+.co{display:flex;align-items:center;gap:10px;padding:8px 18px 8px 10px;background:#0b0e14ee;border:2px solid var(--gold);border-left:8px solid var(--gold);clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));animation:coIn .35s steps(4),coOut .3s steps(3) 2.1s forwards;max-width:92%}
+.co.t0{border-color:var(--tide)}.co.t1{border-color:var(--ember)}
+.co img{width:44px;height:44px;image-rendering:pixelated;flex:none}
+.co .ck{display:block;font:700 24px/1 "Chakra Petch";letter-spacing:.08em;text-transform:uppercase}
+.co.t0 .ck{color:#bfe0ff}.co.t1 .ck{color:#ffc6b8}.co.neu .ck{color:var(--gold)}
+.co .cs{display:block;font-size:12px;color:var(--mute);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes coIn{from{transform:scaleX(.2);opacity:0}to{transform:none;opacity:1}}
+@keyframes coOut{to{opacity:0;transform:translateY(-10px)}}
+/* play-by-play */
+.pbp{margin-top:8px;background:#0b0e14;border:2px solid var(--line);border-radius:3px}
+.pbp-h{display:flex;justify-content:space-between;padding:6px 10px;font:700 11px "Chakra Petch";letter-spacing:.14em;text-transform:uppercase;color:var(--mute);border-bottom:2px solid var(--line)}
+.feed{padding:4px 10px;height:180px;overflow:auto;font-size:13px}
+.feed div{padding:3px 0 3px 8px;border-bottom:1px solid #ffffff08;border-left:3px solid transparent}
+.feed time{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px;font-family:"Chakra Petch"}
+.feed .t0{border-left-color:var(--tide)}.feed .t1{border-left-color:var(--ember)}.feed .obj{color:var(--gold);border-left-color:var(--gold)}.feed .item{color:var(--mute)}
 .sep{border-top:1px solid var(--line);margin:4px 0}
-.feed{background:var(--panel);border-radius:12px;padding:10px 12px;height:220px;overflow:auto;font-size:13px}
-.feed div{padding:3px 0;border-bottom:1px solid #ffffff08}
-.feed time{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
-.feed .t0{color:#9bcaff}.feed .t1{color:#ffab98}.feed .obj{color:var(--gold)}
-@media(max-width:900px){.match{grid-template-columns:minmax(0,1fr)}}
+/* tablets and phones: the map on top, then lane-by-lane matchups (blue | role | red) */
+@media(max-width:999px){
+.bm{grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);grid-template-rows:auto;gap:4px}
+.stage{grid-column:1/-1;grid-row:1;margin-bottom:4px}.board{max-width:none;min-width:0}
+.pc0{grid-column:1}.pc1{grid-column:3}.role{display:grid;grid-column:2;place-items:center;font:700 9px "Chakra Petch";letter-spacing:.04em;color:var(--mute);text-transform:uppercase;background:#0b0e14;border-radius:2px}
+.r1{grid-row:2!important}.r2{grid-row:3!important}.r3{grid-row:4!important}.r4{grid-row:5!important}.r5{grid-row:6!important}
+.pcard{grid-template-columns:44px minmax(0,1fr);gap:1px 6px;padding:4px 6px}.pcard.t1{grid-template-columns:minmax(0,1fr) 44px}
+.pcard .por,.pcard .por img{width:44px;height:44px}.pcard .por .face{width:16px;height:16px}.pcard .por .rs{font-size:17px}
+.pcard .who small{display:none}.pcard .who b{font-size:12.5px}
+.pcard .ln{gap:6px;font-size:11px}.pcard .ln .kda{font-size:15px}.pcard .ln .g{display:none}
+.pcard .inv{gap:2px}.pcard .inv img,.pcard .inv i{width:15px;height:15px}
+}
+@media(max-width:599px){
+.sb-tm{gap:6px;padding:4px 6px;border-width:4px}.sb-tm .ab{width:30px;height:30px;font-size:12px}
+.sb-tm{flex-wrap:wrap;align-content:center}.sb-nm{order:3;flex:1 0 100%}.sb-nm b{display:none}.sb-tm.t1 .sb-nm{align-items:flex-end}.sb-st{flex:1 1 auto}.sb-tm.t0 .sb-st{justify-content:flex-end}.sb-st{gap:6px}.sb-st .k{font-size:28px}.sb-st span{font-size:12px}.sb-st .px{width:10px;height:10px}
+.sb-mid{padding:3px 8px;min-width:72px}.sb-mid .clock{font-size:20px}.sb-mid .lead{font-size:10px}
+.chips{min-height:0}.chips:empty{display:none}.sb-nm:has(.chips:empty){display:none}.chip{font-size:9px;padding:2px 4px}
+.co{padding:6px 12px 6px 8px;gap:8px}.co img{width:34px;height:34px}.co .ck{font-size:18px}.co .cs{font-size:11px}
+.kf img,.kf .x{width:22px;height:22px}.kfeed{top:6px;right:6px}
+.ctrl button{padding:0 8px;font-size:11px;min-height:34px}
+.calls .lbl{flex:1 0 100%}.calls button{font-size:11px}
+.feed{height:160px}
+}
 /* result */
 .banner{border-radius:14px;padding:22px;margin-bottom:16px;background:var(--panel);border-left:6px solid var(--tide)}
 .banner.lose{border-left-color:var(--ember)}
@@ -264,17 +357,20 @@ th{color:var(--mute);font-weight:500}
 </section>
 
 <section class="screen" id="s-match">
-  <div class="match">
-    <div class="board"><canvas id="map" width="1000" height="1000" aria-label="Live match map"></canvas></div>
-    <div>
-      <div class="score"><div><div class="small tide">Tide</div><div class="k tide" id="k0">0</div><div class="small mute" id="tw0"></div></div><div><div class="clock" id="clock">0:00</div><div class="lead" id="lead"></div></div><div class="r"><div class="small ember" id="oppName3"></div><div class="k ember" id="k1">0</div><div class="small mute" id="tw1"></div></div></div>
+  <div class="sb" id="sb">
+    <div class="sb-tm t0"><span class="ab" id="sbAb0"></span><div class="sb-nm"><b id="sbNm0"></b><span class="chips" id="chips0"></span></div><div class="sb-st"><span class="gd" id="gd0"></span><span id="tw0"></span><b class="k" id="k0">0</b></div></div>
+    <div class="sb-mid"><span class="live" id="sbLive">Live</span><span class="clock" id="clock">0:00</span><span class="lead" id="lead"></span></div>
+    <div class="sb-tm t1"><span class="ab" id="sbAb1"></span><div class="sb-nm"><b id="sbNm1"></b><span class="chips" id="chips1"></span></div><div class="sb-st"><span class="gd" id="gd1"></span><span id="tw1"></span><b class="k" id="k1">0</b></div></div>
+  </div>
+  <div class="sb-gold" aria-hidden="true"><i id="goldBar" style="width:50%"></i></div>
+  <div class="bm" id="bm">
+    <div class="stage">
+      <div class="board"><canvas id="map" width="1000" height="1000" aria-label="Live match map"></canvas><div class="kfeed" id="kfeed" aria-hidden="true"></div><div class="callout" id="callout" aria-live="polite"></div></div>
       <div class="ctrl" id="speed"></div>
-      <div class="calls"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Coaching calls</b><span class="small mute" id="callsLeft"></span></div>
-        <div class="row"><button data-call="fight">Group and fight</button><button data-call="objective">Take objective</button><button data-call="retreat">Fall back</button></div></div>
-      <div class="champs" id="crows"></div>
-      <div class="feed" id="feed" aria-live="polite"></div>
+      <div class="calls" id="callsBox"><span class="lbl">Coaching calls<span id="callsLeft"></span></span><button data-call="fight">Group and fight</button><button data-call="objective">Take objective</button><button data-call="retreat">Fall back</button></div>
     </div>
   </div>
+  <div class="pbp"><div class="pbp-h"><span>Play-by-play</span><span id="oppName3" hidden></span></div><div class="feed" id="feed" aria-live="off"></div></div>
 </section>
 
 <section class="screen" id="s-result">
@@ -3907,7 +4003,7 @@ function newMatchState() {
 function startMatch(isReplay) {
   replaying = !!isReplay;
   if (!isReplay) { matchSeed = EMBED ? EMBED.seed : Math.floor(rng() * 2 ** 31); calls = []; }
-  S = newMatchState(); feedSeen = 0; $('feed').innerHTML = ''; resultShown = false; paused = false; speed = 1; acc = 0;
+  S = newMatchState(); feedSeen = 0; $('feed').innerHTML = ''; cards = null; resultShown = false; paused = false; speed = 1; acc = 0;
   cam.lookUntil = 0; cam.fx = 0; updateCam(S, 0, true);
   renderSpeed(); show('s-match'); updatePanel();
   last = performance.now(); requestAnimationFrame(frame);
@@ -3947,29 +4043,142 @@ function invHtml(c, eco) {
   const it = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('');
   return `<div class="inv">${it}${'<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length))}${eco ? `<span class="eco">${c.cs} cs · <b>${Math.floor(c.purse)}g</b></span>` : ''}</div>`;
 }
+// ---------- Broadcast panel ----------
+// The match screen looks like an esports broadcast: a scoreboard bar, a player card per champion (sides on desktop,
+// lane-by-lane matchups on phones), a kill feed and big callouts over the map, and a play-by-play log. All of it only
+// reads the sim state; nothing here feeds back into the match.
+const PIX = {
+  sword: '......##.....###....###.#..###...####.....##.....#.##...#...#...',
+  coin: '..####...#....#.#..##..##..##..##..##..##..##..#.#....#...####..',
+  tower: '#.#..#.#########.######..##..##..##..##..######..######.########',
+  skull: '.######.#########..##..##..##..#########.##..##..######..#.##.#.',
+  arrow: '...#........##..#######.###############.....##.......#..........',
+};
+const pix = k => `<svg class="px" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">${[...PIX[k]].map((ch, i) => ch === '#' ? `<rect x="${i % 8}" y="${i >> 3}" width="1" height="1"/>` : '').join('')}</svg>`;
+const kGold = g => (g / 1000).toFixed(1) + 'k';
+const ROLE_TAG = { Top: 'Top', Jungle: 'Jgl', Mid: 'Mid', Carry: 'Carry', Support: 'Sup' };
+const sprUrl = c => SPR.has(c.def.id) ? SPR.champ(c.def.id).url : '';
+let cards = null, overlay = null;
+function buildBroadcast() {
+  const names = [S.teams[0].name, S.teams[1].name];
+  for (const t of [0, 1]) { $('sbAb' + t).textContent = abbr(names[t]); $('sbNm' + t).textContent = names[t]; }
+  $('sbLive').textContent = replaying ? 'Replay' : 'Live'; $('sbLive').classList.toggle('rp', replaying);
+  $('callsBox').hidden = replaying;
+  const bm = $('bm'); for (const el of [...bm.querySelectorAll('.pcard,.role')]) el.remove();
+  cards = new Map();
+  const byRole = t => S.champs.filter(c => c.team === t).sort((a, b) => OMM.ROLES.indexOf(a.role) - OMM.ROLES.indexOf(b.role));
+  const sides = [byRole(0), byRole(1)];
+  sides[0].forEach((c, i) => {
+    const r = document.createElement('div'); r.className = 'role r' + (i + 1); r.textContent = ROLE_TAG[c.role] || c.role; bm.appendChild(r);
+  });
+  for (const t of [0, 1]) sides[t].forEach((c, i) => {
+    const el = document.createElement('div'); el.className = `pcard t${t} pc${t} r${i + 1}`; el.style.setProperty('--cc', c.def.color);
+    const face = typeof PORTRAIT === 'undefined' ? '' : `<img class="face" src="${PORTRAIT.url(c.player.id || c.player.name, { colors: KIT[t] })}" alt="">`;
+    el.innerHTML = `<div class="por"><img src="${sprUrl(c)}" alt="">${face}<span class="lv"></span><span class="rs"></span></div>
+      <div class="who"><b>${esc(c.player.name)}</b><small>${esc(c.def.name)} · ${esc(c.role)}</small></div>
+      <div class="ln"><span class="kda"></span><span class="cs"></span><span class="g"></span></div>
+      <div class="hp"><i></i></div><div class="inv"></div>`;
+    el.setAttribute('aria-label', `${c.player.name}, ${c.def.name}`);
+    bm.appendChild(el);
+    const q = s => el.querySelector(s);
+    cards.set(c.uid, { el, c, lv: q('.lv'), rs: q('.rs'), kda: q('.kda'), cs: q('.cs'), g: q('.g'), hp: q('.hp i'), inv: q('.inv'), items: null, k: -1 });
+  });
+  overlay = { kills: [], queue: [], until: 0 };
+  $('kfeed').innerHTML = ''; $('callout').innerHTML = '';
+}
+function updateCards() {
+  for (const v of cards.values()) {
+    const c = v.c;
+    v.el.classList.toggle('dead', !c.alive);
+    v.lv.textContent = c.level;
+    v.rs.textContent = c.alive ? '' : Math.max(0, Math.ceil(c.respawnAt - S.time));
+    v.kda.textContent = `${c.kills}/${c.deaths}/${c.assists}`;
+    if (v.k >= 0 && c.kills > v.k) { v.el.classList.remove('flash'); void v.el.offsetWidth; v.el.classList.add('flash'); }
+    v.k = c.kills;
+    v.cs.textContent = c.cs + ' cs'; v.g.textContent = kGold(c.gold);
+    v.hp.style.width = (c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0) + '%';
+    const key = c.items.join();
+    if (key !== v.items) {
+      v.items = key;
+      v.inv.innerHTML = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('') + '<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length));
+    }
+  }
+}
+// Kill feed (top right of the map) and big callouts for the moments a caster would shout about.
+function champByUid(uid) { const v = cards.get(uid); return v ? v.c : null; }
+function overlayEvents(list) {
+  const now = performance.now();
+  for (const e of list) {
+    if (e.type === 'kill') {
+      const k = champByUid(e.killer), v = champByUid(e.victim);
+      if (v) overlay.kills.unshift({ at: now, team: e.team, k, v });
+      if (k && !overlay.fb) { overlay.fb = true; callout(e.team, 'First blood', `${k.player.name} (${k.def.name}) took down ${v ? v.def.name : ''}`, k); }
+      else if (v && S.champs.every(c => c.team !== v.team || !c.alive)) callout(e.team, 'Ace', `${S.teams[e.team].name} took down all five`, k);
+      else if (k && k.streak >= 3 && k.streak <= 5) callout(e.team, k.streak + '-kill streak', `${k.player.name} on ${k.def.name}`, k);
+    } else if (e.type === 'tower') callout(e.team, 'Tower destroyed', e.text);
+    else if (e.type === 'objective') callout(e.team, e.obj === 'colossus' ? 'Colossus slain' : 'Warden slain', S.teams[e.team].name + (e.obj === 'colossus' ? ' gain 45s of siege power' : ' gain +7% damage'));
+    else if (e.type === 'spawn' && e.obj === 'colossus') callout(null, 'Colossus up', 'It has appeared in its river pit');
+    else if (e.type === 'fight' && e.team != null) callout(e.team, 'Teamfight won', e.text.replace(/^.* won a teamfight /, 'Won ').replace(/^Won at/, 'At'));
+    else if (e.type === 'call') callout(e.team, 'Coach call', e.text.replace(/^.*coach: /, ''));
+    else if (e.type === 'end') callout(e.team, S.byPoints ? 'Win on points' : 'Core destroyed', `${S.teams[e.team].name} win the match`);
+  }
+}
+function callout(team, title, sub, champ) {
+  overlay.queue.push({ team, title, sub, champ, t: S.time });
+  if (overlay.queue.length > 2) overlay.queue.splice(0, overlay.queue.length - 2); // at high speed, keep only the latest
+}
+function updateOverlay() {
+  const now = performance.now();
+  overlay.kills = overlay.kills.filter(k => now - k.at < 5000).slice(0, 4);
+  const sig = overlay.kills.map(k => k.at).join();
+  if (sig !== overlay.sig) {
+    overlay.sig = sig;
+    $('kfeed').innerHTML = overlay.kills.map(({ team, k, v }) => `<div class="kf t${team}">${k ? `<img src="${sprUrl(k)}" alt="">` : `<span class="x">${pix('tower')}</span>`}<span class="ar">${pix(k ? 'sword' : 'skull')}</span><img class="vi" src="${sprUrl(v)}" alt=""></div>`).join('');
+  }
+  // At 4x and 8x a callout that waited too long is stale: drop it rather than show old news.
+  while (overlay.queue.length && S.time - overlay.queue[0].t > 8) overlay.queue.shift();
+  if (now >= overlay.until && overlay.queue.length) {
+    const { team, title, sub, champ } = overlay.queue.shift();
+    $('callout').innerHTML = `<div class="co ${team == null ? 'neu' : 't' + team}">${champ ? `<img src="${sprUrl(champ)}" alt="">` : ''}<div><span class="ck">${esc(title)}</span><span class="cs">${esc(sub)}</span></div></div>`;
+    overlay.until = now + 2400;
+  } else if (now >= overlay.until && $('callout').firstChild) $('callout').innerHTML = '';
+}
 function updatePanel() {
-  for (const t of [0, 1]) { $('k' + t).textContent = S.teams[t].kills; $('tw' + t).textContent = `${S.teams[t].towers} tower${S.teams[t].towers === 1 ? '' : 's'}${S.teams[t].wardenStacks ? ' · ' + S.teams[t].wardenStacks + ' Warden' : ''}${S.teams[t].siegeUntil > S.time ? ' · siege' : ''}`; }
+  if (!cards) buildBroadcast();
+  let g = [0, 0]; for (const c of S.champs) g[c.team] += c.gold;
+  for (const t of [0, 1]) {
+    const T = S.teams[t];
+    $('k' + t).textContent = T.kills;
+    $('tw' + t).innerHTML = pix('tower') + T.towers; $('tw' + t).title = `${T.towers} tower${T.towers === 1 ? '' : 's'} destroyed`;
+    $('gd' + t).innerHTML = pix('coin') + kGold(g[t]);
+    const chips = [];
+    if (T.wardenStacks) chips.push(`<span class="chip gold" title="Warden stacks">Warden ${[1, 2, 3].map(i => `<i class="pip ${i <= T.wardenStacks ? 'on' : ''}"></i>`).join('')}</span>`);
+    if (T.siegeUntil > S.time) chips.push(`<span class="chip gold">Siege ${Math.ceil(T.siegeUntil - S.time)}s</span>`);
+    if (T.call && T.call.until > S.time) chips.push(`<span class="chip call">${({ fight: 'Fight', objective: 'Objective', retreat: 'Fall back' })[T.call.type]}</span>`);
+    $('chips' + t).innerHTML = chips.join('');
+  }
   $('clock').textContent = OMM.fmt(S.time);
-  let gd = 0; for (const c of S.champs) gd += c.team === 0 ? c.gold : -c.gold;
-  $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${gd > 0 ? esc(MY) : esc(oppClub)} +${(Math.abs(gd) / 1000).toFixed(1)}k gold</span>`;
+  const gd = g[0] - g[1];
+  $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${esc(abbr(S.teams[gd > 0 ? 0 : 1].name))} +${kGold(Math.abs(gd))}</span>`;
+  $('goldBar').style.width = (g[0] + g[1] ? g[0] / (g[0] + g[1]) * 100 : 50).toFixed(1) + '%';
   const T = S.teams[0];
-  $('callsLeft').textContent = replaying ? 'Replay' : T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
+  $('callsLeft').textContent = T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
   for (const b of document.querySelectorAll('[data-call]')) b.disabled = replaying || S.over || T.callsLeft <= 0 || !!(T.call && T.call.until > S.time);
-  $('crows').innerHTML = [0, 1].map(t => S.champs.filter(c => c.team === t).map(c => `
-    <div class="cr ${c.alive ? '' : 'dead'}">${glyph(c.def)}<div><b>${c.def.name}</b> <span class="mute">${esc(c.player.name)}${c.alive ? '' : ' · ' + Math.ceil(c.respawnAt - S.time) + 's'}</span>
-    <div class="hp"><i style="width:${(c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0)}%;background:${TEAM_COL[t]}"></i></div>${invHtml(c, true)}</div>
-    <span class="lv">L${c.level}</span><span class="kda">${c.kills}/${c.deaths}/${c.assists}</span></div>`).join('')).join('<div class="sep"></div>');
+  updateCards();
   const ev = S.events;
   if (ev.length > feedSeen) {
-    const f = $('feed');
-    for (let i = feedSeen; i < ev.length; i++) {
-      const e = ev[i]; const d = document.createElement('div');
+    const f = $('feed'), fresh = ev.slice(feedSeen);
+    for (const e of fresh) {
+      const d = document.createElement('div');
       d.className = e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '';
       d.innerHTML = `<time>${OMM.fmt(e.t)}</time>`; d.append(document.createTextNode(e.text));
       f.prepend(d);
     }
+    // Skipping to the result dumps the rest of the match at once: no callouts for that.
+    if (fresh.length <= 12) overlayEvents(fresh); else { overlay.fb = true; overlay.queue = []; }
     feedSeen = ev.length;
   }
+  updateOverlay();
 }
 const SPEEDS = [['Pause', 0], ['1x', 1], ['2x', 2], ['4x', 4], ['8x', 8]];
 function renderSpeed() {

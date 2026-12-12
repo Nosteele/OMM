@@ -567,7 +567,7 @@ function newMatchState() {
 function startMatch(isReplay) {
   replaying = !!isReplay;
   if (!isReplay) { matchSeed = EMBED ? EMBED.seed : Math.floor(rng() * 2 ** 31); calls = []; }
-  S = newMatchState(); feedSeen = 0; $('feed').innerHTML = ''; resultShown = false; paused = false; speed = 1; acc = 0;
+  S = newMatchState(); feedSeen = 0; $('feed').innerHTML = ''; cards = null; resultShown = false; paused = false; speed = 1; acc = 0;
   cam.lookUntil = 0; cam.fx = 0; updateCam(S, 0, true);
   renderSpeed(); show('s-match'); updatePanel();
   last = performance.now(); requestAnimationFrame(frame);
@@ -607,29 +607,142 @@ function invHtml(c, eco) {
   const it = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('');
   return `<div class="inv">${it}${'<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length))}${eco ? `<span class="eco">${c.cs} cs · <b>${Math.floor(c.purse)}g</b></span>` : ''}</div>`;
 }
+// ---------- Broadcast panel ----------
+// The match screen looks like an esports broadcast: a scoreboard bar, a player card per champion (sides on desktop,
+// lane-by-lane matchups on phones), a kill feed and big callouts over the map, and a play-by-play log. All of it only
+// reads the sim state; nothing here feeds back into the match.
+const PIX = {
+  sword: '......##.....###....###.#..###...####.....##.....#.##...#...#...',
+  coin: '..####...#....#.#..##..##..##..##..##..##..##..#.#....#...####..',
+  tower: '#.#..#.#########.######..##..##..##..##..######..######.########',
+  skull: '.######.#########..##..##..##..#########.##..##..######..#.##.#.',
+  arrow: '...#........##..#######.###############.....##.......#..........',
+};
+const pix = k => `<svg class="px" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">${[...PIX[k]].map((ch, i) => ch === '#' ? `<rect x="${i % 8}" y="${i >> 3}" width="1" height="1"/>` : '').join('')}</svg>`;
+const kGold = g => (g / 1000).toFixed(1) + 'k';
+const ROLE_TAG = { Top: 'Top', Jungle: 'Jgl', Mid: 'Mid', Carry: 'Carry', Support: 'Sup' };
+const sprUrl = c => SPR.has(c.def.id) ? SPR.champ(c.def.id).url : '';
+let cards = null, overlay = null;
+function buildBroadcast() {
+  const names = [S.teams[0].name, S.teams[1].name];
+  for (const t of [0, 1]) { $('sbAb' + t).textContent = abbr(names[t]); $('sbNm' + t).textContent = names[t]; }
+  $('sbLive').textContent = replaying ? 'Replay' : 'Live'; $('sbLive').classList.toggle('rp', replaying);
+  $('callsBox').hidden = replaying;
+  const bm = $('bm'); for (const el of [...bm.querySelectorAll('.pcard,.role')]) el.remove();
+  cards = new Map();
+  const byRole = t => S.champs.filter(c => c.team === t).sort((a, b) => OMM.ROLES.indexOf(a.role) - OMM.ROLES.indexOf(b.role));
+  const sides = [byRole(0), byRole(1)];
+  sides[0].forEach((c, i) => {
+    const r = document.createElement('div'); r.className = 'role r' + (i + 1); r.textContent = ROLE_TAG[c.role] || c.role; bm.appendChild(r);
+  });
+  for (const t of [0, 1]) sides[t].forEach((c, i) => {
+    const el = document.createElement('div'); el.className = `pcard t${t} pc${t} r${i + 1}`; el.style.setProperty('--cc', c.def.color);
+    const face = typeof PORTRAIT === 'undefined' ? '' : `<img class="face" src="${PORTRAIT.url(c.player.id || c.player.name, { colors: KIT[t] })}" alt="">`;
+    el.innerHTML = `<div class="por"><img src="${sprUrl(c)}" alt="">${face}<span class="lv"></span><span class="rs"></span></div>
+      <div class="who"><b>${esc(c.player.name)}</b><small>${esc(c.def.name)} · ${esc(c.role)}</small></div>
+      <div class="ln"><span class="kda"></span><span class="cs"></span><span class="g"></span></div>
+      <div class="hp"><i></i></div><div class="inv"></div>`;
+    el.setAttribute('aria-label', `${c.player.name}, ${c.def.name}`);
+    bm.appendChild(el);
+    const q = s => el.querySelector(s);
+    cards.set(c.uid, { el, c, lv: q('.lv'), rs: q('.rs'), kda: q('.kda'), cs: q('.cs'), g: q('.g'), hp: q('.hp i'), inv: q('.inv'), items: null, k: -1 });
+  });
+  overlay = { kills: [], queue: [], until: 0 };
+  $('kfeed').innerHTML = ''; $('callout').innerHTML = '';
+}
+function updateCards() {
+  for (const v of cards.values()) {
+    const c = v.c;
+    v.el.classList.toggle('dead', !c.alive);
+    v.lv.textContent = c.level;
+    v.rs.textContent = c.alive ? '' : Math.max(0, Math.ceil(c.respawnAt - S.time));
+    v.kda.textContent = `${c.kills}/${c.deaths}/${c.assists}`;
+    if (v.k >= 0 && c.kills > v.k) { v.el.classList.remove('flash'); void v.el.offsetWidth; v.el.classList.add('flash'); }
+    v.k = c.kills;
+    v.cs.textContent = c.cs + ' cs'; v.g.textContent = kGold(c.gold);
+    v.hp.style.width = (c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0) + '%';
+    const key = c.items.join();
+    if (key !== v.items) {
+      v.items = key;
+      v.inv.innerHTML = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('') + '<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length));
+    }
+  }
+}
+// Kill feed (top right of the map) and big callouts for the moments a caster would shout about.
+function champByUid(uid) { const v = cards.get(uid); return v ? v.c : null; }
+function overlayEvents(list) {
+  const now = performance.now();
+  for (const e of list) {
+    if (e.type === 'kill') {
+      const k = champByUid(e.killer), v = champByUid(e.victim);
+      if (v) overlay.kills.unshift({ at: now, team: e.team, k, v });
+      if (k && !overlay.fb) { overlay.fb = true; callout(e.team, 'First blood', `${k.player.name} (${k.def.name}) took down ${v ? v.def.name : ''}`, k); }
+      else if (v && S.champs.every(c => c.team !== v.team || !c.alive)) callout(e.team, 'Ace', `${S.teams[e.team].name} took down all five`, k);
+      else if (k && k.streak >= 3 && k.streak <= 5) callout(e.team, k.streak + '-kill streak', `${k.player.name} on ${k.def.name}`, k);
+    } else if (e.type === 'tower') callout(e.team, 'Tower destroyed', e.text);
+    else if (e.type === 'objective') callout(e.team, e.obj === 'colossus' ? 'Colossus slain' : 'Warden slain', S.teams[e.team].name + (e.obj === 'colossus' ? ' gain 45s of siege power' : ' gain +7% damage'));
+    else if (e.type === 'spawn' && e.obj === 'colossus') callout(null, 'Colossus up', 'It has appeared in its river pit');
+    else if (e.type === 'fight' && e.team != null) callout(e.team, 'Teamfight won', e.text.replace(/^.* won a teamfight /, 'Won ').replace(/^Won at/, 'At'));
+    else if (e.type === 'call') callout(e.team, 'Coach call', e.text.replace(/^.*coach: /, ''));
+    else if (e.type === 'end') callout(e.team, S.byPoints ? 'Win on points' : 'Core destroyed', `${S.teams[e.team].name} win the match`);
+  }
+}
+function callout(team, title, sub, champ) {
+  overlay.queue.push({ team, title, sub, champ, t: S.time });
+  if (overlay.queue.length > 2) overlay.queue.splice(0, overlay.queue.length - 2); // at high speed, keep only the latest
+}
+function updateOverlay() {
+  const now = performance.now();
+  overlay.kills = overlay.kills.filter(k => now - k.at < 5000).slice(0, 4);
+  const sig = overlay.kills.map(k => k.at).join();
+  if (sig !== overlay.sig) {
+    overlay.sig = sig;
+    $('kfeed').innerHTML = overlay.kills.map(({ team, k, v }) => `<div class="kf t${team}">${k ? `<img src="${sprUrl(k)}" alt="">` : `<span class="x">${pix('tower')}</span>`}<span class="ar">${pix(k ? 'sword' : 'skull')}</span><img class="vi" src="${sprUrl(v)}" alt=""></div>`).join('');
+  }
+  // At 4x and 8x a callout that waited too long is stale: drop it rather than show old news.
+  while (overlay.queue.length && S.time - overlay.queue[0].t > 8) overlay.queue.shift();
+  if (now >= overlay.until && overlay.queue.length) {
+    const { team, title, sub, champ } = overlay.queue.shift();
+    $('callout').innerHTML = `<div class="co ${team == null ? 'neu' : 't' + team}">${champ ? `<img src="${sprUrl(champ)}" alt="">` : ''}<div><span class="ck">${esc(title)}</span><span class="cs">${esc(sub)}</span></div></div>`;
+    overlay.until = now + 2400;
+  } else if (now >= overlay.until && $('callout').firstChild) $('callout').innerHTML = '';
+}
 function updatePanel() {
-  for (const t of [0, 1]) { $('k' + t).textContent = S.teams[t].kills; $('tw' + t).textContent = `${S.teams[t].towers} tower${S.teams[t].towers === 1 ? '' : 's'}${S.teams[t].wardenStacks ? ' · ' + S.teams[t].wardenStacks + ' Warden' : ''}${S.teams[t].siegeUntil > S.time ? ' · siege' : ''}`; }
+  if (!cards) buildBroadcast();
+  let g = [0, 0]; for (const c of S.champs) g[c.team] += c.gold;
+  for (const t of [0, 1]) {
+    const T = S.teams[t];
+    $('k' + t).textContent = T.kills;
+    $('tw' + t).innerHTML = pix('tower') + T.towers; $('tw' + t).title = `${T.towers} tower${T.towers === 1 ? '' : 's'} destroyed`;
+    $('gd' + t).innerHTML = pix('coin') + kGold(g[t]);
+    const chips = [];
+    if (T.wardenStacks) chips.push(`<span class="chip gold" title="Warden stacks">Warden ${[1, 2, 3].map(i => `<i class="pip ${i <= T.wardenStacks ? 'on' : ''}"></i>`).join('')}</span>`);
+    if (T.siegeUntil > S.time) chips.push(`<span class="chip gold">Siege ${Math.ceil(T.siegeUntil - S.time)}s</span>`);
+    if (T.call && T.call.until > S.time) chips.push(`<span class="chip call">${({ fight: 'Fight', objective: 'Objective', retreat: 'Fall back' })[T.call.type]}</span>`);
+    $('chips' + t).innerHTML = chips.join('');
+  }
   $('clock').textContent = OMM.fmt(S.time);
-  let gd = 0; for (const c of S.champs) gd += c.team === 0 ? c.gold : -c.gold;
-  $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${gd > 0 ? esc(MY) : esc(oppClub)} +${(Math.abs(gd) / 1000).toFixed(1)}k gold</span>`;
+  const gd = g[0] - g[1];
+  $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${esc(abbr(S.teams[gd > 0 ? 0 : 1].name))} +${kGold(Math.abs(gd))}</span>`;
+  $('goldBar').style.width = (g[0] + g[1] ? g[0] / (g[0] + g[1]) * 100 : 50).toFixed(1) + '%';
   const T = S.teams[0];
-  $('callsLeft').textContent = replaying ? 'Replay' : T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
+  $('callsLeft').textContent = T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
   for (const b of document.querySelectorAll('[data-call]')) b.disabled = replaying || S.over || T.callsLeft <= 0 || !!(T.call && T.call.until > S.time);
-  $('crows').innerHTML = [0, 1].map(t => S.champs.filter(c => c.team === t).map(c => `
-    <div class="cr ${c.alive ? '' : 'dead'}">${glyph(c.def)}<div><b>${c.def.name}</b> <span class="mute">${esc(c.player.name)}${c.alive ? '' : ' · ' + Math.ceil(c.respawnAt - S.time) + 's'}</span>
-    <div class="hp"><i style="width:${(c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0)}%;background:${TEAM_COL[t]}"></i></div>${invHtml(c, true)}</div>
-    <span class="lv">L${c.level}</span><span class="kda">${c.kills}/${c.deaths}/${c.assists}</span></div>`).join('')).join('<div class="sep"></div>');
+  updateCards();
   const ev = S.events;
   if (ev.length > feedSeen) {
-    const f = $('feed');
-    for (let i = feedSeen; i < ev.length; i++) {
-      const e = ev[i]; const d = document.createElement('div');
+    const f = $('feed'), fresh = ev.slice(feedSeen);
+    for (const e of fresh) {
+      const d = document.createElement('div');
       d.className = e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '';
       d.innerHTML = `<time>${OMM.fmt(e.t)}</time>`; d.append(document.createTextNode(e.text));
       f.prepend(d);
     }
+    // Skipping to the result dumps the rest of the match at once: no callouts for that.
+    if (fresh.length <= 12) overlayEvents(fresh); else { overlay.fb = true; overlay.queue = []; }
     feedSeen = ev.length;
   }
+  updateOverlay();
 }
 const SPEEDS = [['Pause', 0], ['1x', 1], ['2x', 2], ['4x', 4], ['8x', 8]];
 function renderSpeed() {
