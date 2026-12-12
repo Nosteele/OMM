@@ -197,6 +197,25 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         }
         var champId = (string)done["champion"]!["clubId"]!;
         Assert.Equal(1, (int)(await Get($"/api/clubs/{champId}/history"))["titles"]!);
+
+        // ---- Season breakdown of each finished league: final order matches the history rows, the playoffs are complete.
+        foreach (var lid in results.Select(r => (string)r["leagueId"]!).Distinct())
+        {
+            var b = await Get($"/api/leagues/{lid}/breakdown");
+            Assert.True((bool)b["finished"]!);
+            var rows = b["standings"]!.AsArray();
+            Assert.Equal(8, rows.Count);
+            Assert.Equal(Enumerable.Range(1, 8), rows.Select(r => (int)r!["place"]!));
+            Assert.Equal("Champion", (string?)rows[0]!["finish"]);
+            Assert.Equal("done", (string)b["league"]!["playoffs"]!["state"]!);
+            foreach (var r in results.Where(r => (string)r["leagueId"]! == lid))
+            {
+                var row = rows.First(x => (int)x!["place"]! == (int)r["place"]!)!;
+                Assert.Equal((string)r["move"]!, (string)row["move"]!);
+            }
+            Assert.All(rows.Where(x => (bool)x!["cpu"]!), x => Assert.Null((string?)x!["move"]));
+            Assert.NotEmpty(b["rules"]!.AsArray());
+        }
         ladder = await Get("/api/ladder");
         Assert.Equal(2, (int)ladder["split"]!["week"]!);
         Assert.Equal("regular", (string)ladder["split"]!["state"]!);

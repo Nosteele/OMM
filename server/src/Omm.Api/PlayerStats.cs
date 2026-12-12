@@ -10,7 +10,10 @@ namespace Omm.Api;
 /// Totals over a set of games. Avg* and CsPerMin are per game / per minute, rounded to one decimal; Kda = (K+A)/max(1,D).
 public record StatLine(int Games, int Wins, int Losses, int WinRate, int Kills, int Deaths, int Assists,
     double AvgKills, double AvgDeaths, double AvgAssists, double Kda, double AvgCs, double CsPerMin, int AvgGold, int AvgDamage);
-public record SeasonStats(int? Season, string[] Teams, StatLine Stats);
+public record SeasonStats(int? Season, string[] Teams, StatLine Stats, SeasonLeague[] Leagues);
+/// A league week the player played in (regular season or playoffs), for the season breakdown: which league, the week
+/// of the Season, and the team they played for there.
+public record SeasonLeague(Guid LeagueId, int Week, string Name, Guid? ClubId, string Team);
 public record ChampionStats(string Champion, StatLine Stats, DateTime LastPlayed);
 /// A spell at a club. Kind "signed" = a contract (wage, seasons, how it ended: release, expire, retire, or null while
 /// still there); "cpu" = games for a CPU side in the league (house teams use public players without signing them).
@@ -194,9 +197,26 @@ public class PlayerStats(NpgsqlDataSource db, SimRunner sim, ILogger<PlayerStats
                     DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc)));
         }
 
+        var leagues = new List<(int Season, SeasonLeague League)>();
+        await using (var cmd = new NpgsqlCommand(@"select distinct on (f.league_id) se.number, f.league_id, sp.week, l.tier, l.number, l.starter,
+                s.club_id, s.team_name
+            from player_match_stats s join fixtures f on f.id = s.fixture_id join leagues l on l.id = f.league_id
+            join splits sp on sp.id = l.split_id join seasons se on se.id = sp.season_id
+            where s.player_id = @p order by f.league_id, s.played_at desc", conn))
+        {
+            cmd.Parameters.AddWithValue("p", playerId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var tier = r.GetInt16(3);
+                var name = r.GetBoolean(5) ? "Starter League" : $"{Ladder.TierName(tier)} League {r.GetInt32(4)}";
+                leagues.Add((r.GetInt32(0), new(r.GetGuid(1), r.GetInt16(2), name, r.IsDBNull(6) ? null : r.GetGuid(6), r.GetString(7))));
+            }
+        }
         var seasons = rows.GroupBy(r => r.Season)
             .OrderByDescending(g => g.Key ?? int.MaxValue)
-            .Select(g => new SeasonStats(g.Key, g.Select(r => r.Team).Distinct().ToArray(), Sum(g))).ToArray();
+            .Select(g => new SeasonStats(g.Key, g.Select(r => r.Team).Distinct().ToArray(), Sum(g),
+                leagues.Where(l => l.Season == g.Key).Select(l => l.League).OrderBy(l => l.Week).ToArray())).ToArray();
         var champions = rows.GroupBy(r => r.Champion)
             .Select(g => new ChampionStats(g.Key, Sum(g), g.Max(r => r.PlayedAt)))
             .OrderByDescending(c => c.Stats.Games).ThenByDescending(c => c.LastPlayed).ToArray();
