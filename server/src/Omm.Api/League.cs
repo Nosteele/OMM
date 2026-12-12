@@ -16,15 +16,29 @@ public record FixtureInfo(Guid Id, Guid LeagueId, string Stage, int Round, int G
     FixtureSide Home, FixtureSide Away, int? Winner, int? HomeKills, int? AwayKills, int? HomeTowers, int? AwayTowers, int? DurationS);
 public record FixtureDetail(FixtureInfo Fixture, JsonNode? Input);
 public record LeagueView(Guid Id, string Name, int Tier, string TierName, SplitInfo Split, SeatInfo[] Seats, TableRow[] Table,
-    FixtureInfo[] Fixtures, bool Starter);
+    FixtureInfo[] Fixtures, bool Starter, PlayoffBracket? Playoffs);
+/// One side of a playoff series: its seed (regular-season place 1-4) and games won in the series so far.
+public record PlayoffSide(int Seat, int Seed, Guid? ClubId, string Name, bool Cpu, int Wins);
+/// A playoff series. Stage semi (round 1 = 1st v 4th, round 2 = 2nd v 3rd), final, third. Status: tbd (sides not known yet),
+/// scheduled, live (a game played, not decided), done. Games = the series' fixture ids in order, games not needed left out.
+public record PlayoffSeries(string Stage, int Round, string Name, int BestOf, DateTimeOffset KickoffAt, string Status,
+    PlayoffSide? Home, PlayoffSide? Away, int? WinnerSeat, Guid[] Games);
+public record PlayoffPlace(int Place, int Seat, Guid? ClubId, string Name, bool Cpu);
+/// A league's playoffs. State: projected (regular season still running: the bracket if the table ended now), semis, finals, done.
+/// Champion once the final is won; Places (1st-8th: playoff results, then 5th-8th of the table) once everything is decided.
+public record PlayoffBracket(string State, PlayoffSeries[] Series, PlayoffSide? Champion, PlayoffPlace[]? Places);
 public record ClubLeague(SplitInfo? Split, bool InLeague, string? Message, int Tier, string TierName, LeagueView? League,
     bool Revealed, FixtureInfo? Next, DateTimeOffset? LocksAt, int Balance, GamePlan GamePlan, DraftPlan? DraftPlan,
     bool Starter, DateTimeOffset? NextDrawAt);
 public record LadderTier(int Tier, string Name, int Leagues, int Clubs, int CpuSeats);
 public record LadderInfo(SplitInfo? Split, DateTimeOffset Now, LadderTier[] Tiers);
-public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins, bool Starter);
+/// Playoff: champion, runner-up, third, fourth (lost the third-place game), or null (missed the playoffs, or a Starter League).
+/// LeagueId opens the whole league, bracket included, with GET /api/leagues/{id}.
+public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins, bool Starter,
+    Guid LeagueId, string? Playoff);
 public record LedgerEntry(int Amount, string Reason, DateTimeOffset At);
-public record ClubHistory(SplitResult[] Splits, LedgerEntry[] Ledger);
+/// Titles: playoff championships won on the ladder (Starter Leagues don't count).
+public record ClubHistory(SplitResult[] Splits, LedgerEntry[] Ledger, int Titles);
 
 /// The league ladder: the weekly draw, kickoffs simmed on the server, playoffs, Sunday-night rollover with
 /// promotion, relegation and money, and the Season break (aging, contracts, retirements).
@@ -1017,8 +1031,61 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             return new TableRow(i + 1, r.Seat, s.ClubId, s.Name, s.Cpu, r.Wins, r.Losses, r.Points, r.KillDiff, zone);
         }).ToArray();
         return starter
-            ? new(id, "Starter League", tier, "Starter", split, seats, rows, fixtures, true)
-            : new(id, $"{Ladder.TierName(tier)} League {number}", tier, Ladder.TierName(tier), split, seats, rows, fixtures, false);
+            ? new(id, "Starter League", tier, "Starter", split, seats, rows, fixtures, true, null)
+            : new(id, $"{Ladder.TierName(tier)} League {number}", tier, Ladder.TierName(tier), split, seats, rows, fixtures, false,
+                Bracket(split, seats, rows, fixtures));
+    }
+
+    static readonly (string Stage, int Round, string Name)[] SeriesList =
+        [("semi", 1, "Semifinal 1"), ("semi", 2, "Semifinal 2"), ("final", 1, "Final"), ("third", 1, "Third place")];
+
+    /// The playoff bracket, worked out from the table and the playoff fixtures. While the regular season runs it is the
+    /// bracket the table would make now; seeds are regular-season places, which stop moving once the playoffs are seeded.
+    PlayoffBracket Bracket(SplitInfo split, SeatInfo[] seats, TableRow[] table, FixtureInfo[] fixtures)
+    {
+        var seed = table.Take(4).ToDictionary(r => r.Seat, r => r.Place);
+        var seeded = fixtures.Any(f => f.Stage == "semi");
+        PlayoffSide SideOf(FixtureSide s, int wins) => new(s.Seat, seed.GetValueOrDefault(s.Seat), s.ClubId, s.Name, s.Cpu, wins);
+        PlayoffSide SeatSide(int seat) => new(seat, seed.GetValueOrDefault(seat), seats[seat].ClubId, seats[seat].Name, seats[seat].Cpu, 0);
+        var series = new List<PlayoffSeries>();
+        foreach (var (stage, round, name) in SeriesList)
+        {
+            var bestOf = Ladder.Games(stage);
+            var kickoff = Ladder.At(split.StartsAt, stage == "semi" ? Ladder.Semis : Ladder.Finals, Tz);
+            var games = fixtures.Where(f => f.Stage == stage && f.Round == round).OrderBy(f => f.Game).ToList();
+            if (games.Count == 0)
+            {
+                // Not drawn yet: the semis come from the table; the final and third-place game wait for the semis.
+                PlayoffSide? h = null, a = null;
+                if (!seeded && stage == "semi" && table.Length >= 4)
+                    (h, a) = round == 1 ? (SeatSide(table[0].Seat), SeatSide(table[3].Seat)) : (SeatSide(table[1].Seat), SeatSide(table[2].Seat));
+                series.Add(new(stage, round, name, bestOf, kickoff, "tbd", h, a, null, []));
+                continue;
+            }
+            var first = games[0];
+            int hw = games.Count(g => g.Status == "done" && g.Winner == 0), aw = games.Count(g => g.Status == "done" && g.Winner == 1);
+            var need = bestOf / 2 + 1;
+            int? winner = hw >= need ? first.Home.Seat : aw >= need ? first.Away.Seat : null;
+            // Names from the last played game (who actually played), else the seat's occupant.
+            var last = games.LastOrDefault(g => g.Status == "done") ?? first;
+            var status = winner is not null ? "done" : hw + aw > 0 ? "live" : "scheduled";
+            series.Add(new(stage, round, name, bestOf, first.KickoffAt, status, SideOf(last.Home, hw), SideOf(last.Away, aw), winner,
+                games.Where(g => g.Status != "skipped").Select(g => g.Id).ToArray()));
+        }
+        var final = series[2];
+        PlayoffSide? champion = final.WinnerSeat is { } cs ? (final.Home!.Seat == cs ? final.Home : final.Away) : null;
+        var state = !seeded ? "projected" : series.All(s => s.Status == "done") ? "done" : series[0].Status == "done" && series[1].Status == "done" ? "finals" : "semis";
+        PlayoffPlace[]? places = null;
+        if (state == "done")
+        {
+            PlayoffSide Loser(PlayoffSeries s) => s.Home!.Seat == s.WinnerSeat ? s.Away! : s.Home!;
+            PlayoffSide Winner(PlayoffSeries s) => s.Home!.Seat == s.WinnerSeat ? s.Home! : s.Away!;
+            var top = new[] { Winner(final), Loser(final), Winner(series[3]), Loser(series[3]) };
+            places = top.Select(s => (s.Seat, s.ClubId, s.Name, s.Cpu))
+                .Concat(table.Where(r => top.All(t => t.Seat != r.Seat)).Select(r => (r.Seat, r.ClubId, r.Name, r.Cpu)))
+                .Select((p, i) => new PlayoffPlace(i + 1, p.Seat, p.ClubId, p.Name, p.Cpu)).ToArray();
+        }
+        return new(state, series.ToArray(), champion, places);
     }
 
     static async Task<int> BottomTier(NpgsqlConnection conn, int split)
@@ -1117,7 +1184,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
     {
         await using var conn = await db.OpenConnectionAsync();
         var splits = new List<SplitResult>();
-        await using (var cmd = new NpgsqlCommand(@"select se.number, s.week, r.tier, r.place, r.wins, r.losses, r.move, r.coins, r.starter
+        await using (var cmd = new NpgsqlCommand(@"select se.number, s.week, r.tier, r.place, r.wins, r.losses, r.move, r.coins, r.starter, r.league_id
             from split_results r join splits s on s.id = r.split_id join seasons se on se.id = s.season_id
             where r.club_id = @c order by s.starts_at desc limit 40", conn))
         {
@@ -1125,7 +1192,13 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync())
                 splits.Add(new(r.GetInt32(0), r.GetInt16(1), r.GetInt16(2), Ladder.TierName(r.GetInt16(2)), r.GetInt16(3), r.GetInt16(4),
-                    r.GetInt16(5), r.GetString(6), r.GetInt32(7), r.GetBoolean(8)));
+                    r.GetInt16(5), r.GetString(6), r.GetInt32(7), r.GetBoolean(8), r.GetGuid(9), Ladder.PlayoffFinish(r.GetInt16(3), r.GetBoolean(8))));
+        }
+        int titles;
+        await using (var cmd = new NpgsqlCommand("select count(*) from split_results where club_id = @c and place = 1 and not starter", conn))
+        {
+            cmd.Parameters.AddWithValue("c", clubId);
+            titles = Convert.ToInt32(await cmd.ExecuteScalarAsync());
         }
         var ledger = new List<LedgerEntry>();
         await using (var cmd = new NpgsqlCommand("select amount, reason, created_at from club_ledger where club_id = @c order by id desc limit 30", conn))
@@ -1134,7 +1207,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             await using var r = await cmd.ExecuteReaderAsync();
             while (await r.ReadAsync()) ledger.Add(new(r.GetInt32(0), r.GetString(1), new DateTimeOffset(r.GetDateTime(2))));
         }
-        return new(splits.ToArray(), ledger.ToArray());
+        return new(splits.ToArray(), ledger.ToArray(), titles);
     }
 
     /// Dev only: wipe the ladder (seasons, leagues, fixtures, ledger) and reset the clock. With `benchExisting`, every club

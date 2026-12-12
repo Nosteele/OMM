@@ -86,8 +86,8 @@ relegation, Starter Leagues (full week and cut short) and graduation into the bo
 | PUT | `/api/clubs/{id}/game-plan` | `{aggr: safe\|balanced\|aggressive, focus: objectives\|teamfight\|split}` → 409 `locked` within 10 min of a kickoff |
 | GET/PUT | `/api/clubs/{id}/draft-plan` | Draft plan for league matches (see below). PUT cleans rather than rejects and returns the stored plan; 400 `bad_plan` if the body isn't an object, 409 `locked` within 10 min of a kickoff |
 | GET/PUT | `/api/clubs/{id}/tutorial` | New-manager tutorial (see below). PUT `{seen: step}` marks an optional step read or skipped, `{done: true}` ends it; 400 `bad_step` |
-| GET | `/api/clubs/{id}/history` | Finished Splits (tier, place, move, coins) and recent coin ledger |
-| GET | `/api/leagues/{id}` | Any league: seats, table, fixtures |
+| GET | `/api/clubs/{id}/history` | Finished Splits (tier, place, move, coins, `leagueId`, `playoff`: champion / runner-up / third / fourth / null), `titles`, and recent coin ledger |
+| GET | `/api/leagues/{id}` | Any league: seats, table, fixtures, `playoffs` (see below) |
 | GET | `/api/fixtures/{id}` | One fixture plus `input`, the exact sim input, for replays |
 | GET/POST | `/api/dev/clock` | Dev only. `{advanceMinutes}` or `{to}` moves the league clock and runs everything that falls due |
 | POST | `/api/dev/league/reset?benchExisting=` | Dev only. Wipes the ladder; `benchExisting=true` makes every existing club dormant |
@@ -120,6 +120,12 @@ Design: weekly Splits inside four-week Seasons ([design doc](https://claude.ai/a
   gives the real result, and only plays a re-run, labelled "not the real game", if asked. The sim avoids `Math.hypot`,
   `Math.sin` and the like, which may round differently in Safari and Chrome. `tests/ui/replay.test.mjs` covers all of
   this without the API: `cd tests/ui && npm run test:replay`.
+- **Playoffs.** Every ladder league (not Starter Leagues) sends its top 4 into a weekend bracket: semis 1st v 4th and
+  2nd v 3rd (best of 3) Saturday, final (best of 5) and third-place game Sunday. Each game is simmed and replayable like any
+  fixture. League responses carry `playoffs`: `state` (`projected` while the regular season runs, then `semis`, `finals`,
+  `done`), four `series` (stage, round, bestOf, kickoffAt, status `tbd|scheduled|live|done`, home/away with seed and series
+  wins, winnerSeat, `games` = fixture ids), `champion`, and once done `places` 1st-8th. The League tab draws it as a bracket
+  (tap a series for its games and replays) and the history shows titles.
 - **Rollover.** Places 1-4 from the playoffs, 5-8 from the table. The champion goes up (the best-placed human if a CPU won);
   7th and 8th of the table go down, except a club promoted last week (the next human above goes instead). At the Season
   break Apex and Premier send 5th-8th down and Premier and Elite send both finalists up.

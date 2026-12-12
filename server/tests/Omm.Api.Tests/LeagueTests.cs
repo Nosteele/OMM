@@ -64,6 +64,13 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.False((bool)mine["revealed"]!);
         Assert.Equal(8, mine["league"]!["seats"]!.AsArray().Count);
         Assert.Equal(28, mine["league"]!["fixtures"]!.AsArray().Count);
+        // Before a ball is kicked the bracket is only a projection from the table: 1st v 4th, 2nd v 3rd, final to come.
+        var projected = mine["league"]!["playoffs"]!;
+        Assert.Equal("projected", (string)projected["state"]!);
+        Assert.Equal(4, projected["series"]!.AsArray().Count);
+        Assert.Equal((int)mine["league"]!["table"]![0]!["seat"]!, (int)projected["series"]![0]!["home"]!["seat"]!);
+        Assert.Null(projected["series"]![2]!["home"]);
+        Assert.Null(projected["champion"]);
         Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsync($"/api/clubs/{clubs[0].Id}/league/reveal", null)).StatusCode);
         Assert.True((bool)(await Get($"/api/clubs/{clubs[0].Id}/league"))["revealed"]!);
 
@@ -105,6 +112,20 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         var fixtures = league["fixtures"]!.AsArray();
         Assert.All(fixtures.Where(x => (string)x!["stage"]! == "regular"), x => Assert.Equal("done", (string)x!["status"]!));
         Assert.Equal(6, fixtures.Count(x => (string)x!["stage"]! == "semi"));
+        // The bracket: seeds from the final table, semis scheduled for Saturday 20:00 (Jan 12 01:00 UTC), final not drawn yet.
+        var po = league["playoffs"]!;
+        Assert.Equal("semis", (string)po["state"]!);
+        var table = league["table"]!.AsArray();
+        var sf1 = po["series"]![0]!; var sf2 = po["series"]![1]!;
+        Assert.Equal(("semi", 1, 3), ((string)sf1["stage"]!, (int)sf1["round"]!, (int)sf1["bestOf"]!));
+        Assert.Equal((1, 4), ((int)sf1["home"]!["seed"]!, (int)sf1["away"]!["seed"]!));
+        Assert.Equal((2, 3), ((int)sf2["home"]!["seed"]!, (int)sf2["away"]!["seed"]!));
+        Assert.Equal((int)table[0]!["seat"]!, (int)sf1["home"]!["seat"]!);
+        Assert.Equal((int)table[3]!["seat"]!, (int)sf1["away"]!["seat"]!);
+        Assert.Equal("scheduled", (string)sf1["status"]!);
+        Assert.Equal(DateTimeOffset.Parse("2030-01-13T01:00:00Z"), DateTimeOffset.Parse((string)sf1["kickoffAt"]!));
+        Assert.Equal("tbd", (string)po["series"]![2]!["status"]!);
+        Assert.Equal(3, sf1["games"]!.AsArray().Count);
 
         // A played fixture carries the exact sim input; the app's own sim replays it to the same result.
         var played = fixtures.First(x => (string)x!["stage"]! == "regular")!;
@@ -146,6 +167,36 @@ public class LeagueTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.Equal(1, results.Count(r => (string)r["move"]! == "up"));
         Assert.Equal(2, results.Count(r => (string)r["move"]! == "down" && (int)r["tier"]! == 0));
         Assert.All(results, r => Assert.True((int)r["coins"]! > 0));
+
+        // ---- The playoffs crowned one champion in Apex (all human), shown in history and in the finished bracket.
+        var apex = results.Where(r => (int)r["tier"]! == 0).ToList();
+        var champ = Assert.Single(apex, r => (string?)r["playoff"] == "champion");
+        Assert.Equal(1, (int)champ["place"]!);
+        Assert.Equal(new[] { "champion", "runner-up", "third", "fourth" },
+            apex.Where(r => r["playoff"] is not null).OrderBy(r => (int)r["place"]!).Select(r => (string)r["playoff"]!));
+        var done = (await Get($"/api/leagues/{(string)champ["leagueId"]!}"))["playoffs"]!;
+        Assert.Equal("done", (string)done["state"]!);
+        var places = done["places"]!.AsArray();
+        Assert.Equal(8, places.Count);
+        Assert.Equal((string)done["champion"]!["clubId"]!, (string)places[0]!["clubId"]!);
+        var fin = done["series"]![2]!;
+        Assert.Equal("done", (string)fin["status"]!);
+        Assert.Equal(3, Math.Max((int)fin["home"]!["wins"]!, (int)fin["away"]!["wins"]!));
+        Assert.InRange(fin["games"]!.AsArray().Count, 3, 5);
+        foreach (var sf in done["series"]!.AsArray().Take(2))
+        {
+            Assert.Equal(2, Math.Max((int)sf!["home"]!["wins"]!, (int)sf["away"]!["wins"]!));
+            Assert.InRange(sf["games"]!.AsArray().Count, 2, 3);
+        }
+        // Every Apex club's place in its history matches the bracket's final order.
+        foreach (var c in clubs)
+        {
+            var h = (await Get($"/api/clubs/{c.Id}/history"))["splits"]![0]!;
+            if ((string)h["leagueId"]! != (string)champ["leagueId"]!) continue;
+            Assert.Equal((int)h["place"]!, (int)places.First(p => (string?)p!["clubId"] == c.Id.ToString())!["place"]!);
+        }
+        var champId = (string)done["champion"]!["clubId"]!;
+        Assert.Equal(1, (int)(await Get($"/api/clubs/{champId}/history"))["titles"]!);
         ladder = await Get("/api/ladder");
         Assert.Equal(2, (int)ladder["split"]!["week"]!);
         Assert.Equal("regular", (string)ladder["split"]!["state"]!);
