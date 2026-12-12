@@ -494,7 +494,7 @@
       <div class="card span" id="nextLeague"></div>
       <div class="card mode">
         <div class="row spread"><h3>Friendly vs CPU</h3><span class="pill">Practice</span></div>
-        <div class="sub">Your starting five against a CPU side near your level. You draft, pick tactics and make three coaching calls. Friendlies don't count for the league.</div>
+        <div class="sub">Your starting five against a CPU side near your level. You draft, pick tactics and make three calls to send your team onto an objective. Friendlies don't count for the league.</div>
         <div id="readyNote" class="note sub"></div>
         <button class="primary" id="playCpu">Play vs CPU</button>
       </div>
@@ -1390,7 +1390,7 @@ function tutorialCopy(step) {
     case 'match': return {
       title: 'Play a friendly',
       text: 'Try your five against a CPU side near your level. Friendlies don’t count for the league.',
-      more: 'You draft, pick tactics and make three coaching calls while it plays out. Your players’ stats from it go on their profiles.',
+      more: 'You draft, pick tactics and make three calls to send your team onto an objective while it plays out. Your players’ stats from it go on their profiles.',
       go: 'Play vs CPU', act: () => { setView('match'); $('playCpu').click(); } };
     case 'league': {
       // Three short pages: this week, the weekly ladder, money and staying active.

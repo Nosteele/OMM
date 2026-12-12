@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OMM match prototype</title>
-<meta name="claude:search" content="A playable prototype of a MOBA team-manager game: draft five of ten pixel-art champions against an AI club, set team tactics, then watch a top-down 5v5 match simulate with three coaching calls. Pixel-art sprites on a big three-lane map with a river, forested cliff walls and a camera that follows the action, blue and red teams, a live event feed and a post-match report explaining why the match was won.">
+<meta name="claude:search" content="A playable prototype of a MOBA team-manager game: draft five of ten pixel-art champions against an AI club, set team tactics, then watch a top-down 5v5 match simulate with three coaching calls to take an objective. Pixel-art sprites on a big three-lane map with a river, forested cliff walls and a camera that follows the action, blue and red teams, a live event feed and a post-match report explaining why the match was won.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -199,6 +199,9 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .calls .lbl span{display:block;font-weight:600;color:var(--mute);letter-spacing:.06em}
 .calls button{flex:1 1 0;min-height:40px;padding:0 6px;border-radius:3px;font:600 12px "Chakra Petch";letter-spacing:.04em;text-transform:uppercase}
 .calls[hidden]{display:none}
+.call-st{flex:1 0 100%;font-size:12px;color:var(--mute);min-height:16px}.call-st b{color:var(--ink)}.call-st .ok{color:#7bd88f}.call-st .bad{color:#ff8a7a}
+.call-bar{height:5px;background:#000a;border-radius:3px;overflow:hidden;margin-top:4px}.call-bar i{display:block;height:100%;background:#f2c14e}
+.feed .call{font-weight:600}
 /* player cards */
 .pcard{position:relative;display:grid;grid-template-columns:68px minmax(0,1fr);gap:2px 8px;align-content:center;padding:6px 8px;background:#0b0e14;border:2px solid var(--line);border-left:5px solid var(--tide);border-radius:3px;overflow:hidden;min-height:0}
 .pcard.t1{grid-template-columns:minmax(0,1fr) 68px;border-left:2px solid var(--line);border-right:5px solid var(--ember);text-align:right}
@@ -344,7 +347,7 @@ body.bc-full .callout{right:84px}body.bc-full .co{padding:4px 10px 4px 6px;gap:6
     <canvas id="heroMap" width="600" height="600" aria-label="Preview of the match map"></canvas>
     <div>
       <h2 style="font-size:32px;margin-bottom:12px">Draft. Plan. Watch.</h2>
-      <p>You manage <b class="tide">Tide</b>. Draft five champions against an AI club, splitting the ten between you, set your tactics, then watch a 5v5 match play out on a three-lane map. You get three coaching calls per match.</p>
+      <p>You manage <b class="tide">Tide</b>. Draft five champions against an AI club, splitting the ten between you, set your tactics, then watch a 5v5 match play out on a three-lane map. You get three coaching calls per match: each one sends the team to take the Colossus (or the Warden).</p>
       <p class="mute small">Phase 0 test build. 16 original champions, placeholder art, AI opponent. Matches run about 3 minutes at 1x.</p>
       <div class="row" style="margin-top:16px"><button class="primary" id="goDraft">Start the draft</button><button id="newOpp">New opponent</button></div>
     </div>
@@ -399,7 +402,8 @@ body.bc-full .callout{right:84px}body.bc-full .co{padding:4px 10px 4px 6px;gap:6
     <div class="stage">
       <div class="board"><canvas id="map" width="1000" height="1000" aria-label="Live match map"></canvas><div class="kfeed" id="kfeed" aria-hidden="true"></div><div class="callout" id="callout" aria-live="polite"></div></div>
       <div class="ctrl" id="speed"></div>
-      <div class="calls" id="callsBox"><span class="lbl">Coaching calls<span id="callsLeft"></span></span><button data-call="fight">Group and fight</button><button data-call="objective">Take objective</button><button data-call="retreat">Fall back</button></div>
+      <div class="calls" id="callsBox"><span class="lbl">Coaching call<span id="callsLeft"></span></span><button data-call="objective" id="callBtn">Take the objective</button>
+        <div class="call-st" id="callSt" aria-live="polite"></div></div>
     </div>
   </div>
   <div class="pbp"><div class="pbp-h"><span>Play-by-play</span><span id="oppName3" hidden></span></div><div class="feed" id="feed" aria-live="off"></div></div>
