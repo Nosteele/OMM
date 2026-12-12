@@ -337,6 +337,21 @@ function draw(g, S, a) {
   g.imageSmoothingEnabled = false;
   g.drawImage(staticMap, 0, 0);
   const now = S.time + a * DT;
+  // coaching calls: a pulsing ring on the called monster, and while grouping a flag where the team gathers
+  for (const t of [0, 1]) {
+    const c = S.teams[t].call; if (!c) continue;
+    const m = S.mons[c.obj], pulse = 0.5 + 0.5 * Math.sin(now * 6), col = TEAM_COL[t];
+    g.strokeStyle = col; g.lineWidth = 4; g.globalAlpha = 0.5 + 0.4 * pulse;
+    g.setLineDash([14, 10]); g.beginPath(); g.arc(m.x, m.y, 112 + t * 22 + 8 * pulse, 0, 7); g.stroke(); g.setLineDash([]);
+    if (c.phase === 'gather') {
+      const st = OMM.callStage(S, t, m), sx = st.x, sy = st.y;
+      g.fillStyle = col + '40'; g.beginPath(); g.arc(sx, sy, 55, 0, 7); g.fill();
+      g.fillStyle = col; g.fillRect(sx - 2, sy - 34, 4, 34); g.beginPath(); g.moveTo(sx + 2, sy - 34); g.lineTo(sx + 26, sy - 26); g.lineTo(sx + 2, sy - 18); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = col; g.font = '700 20px "Chakra Petch",sans-serif'; g.textAlign = 'center';
+    g.fillText(c.phase === 'gather' ? 'GROUPING' : 'CALL', m.x, m.y - 124 - t * 26);
+  }
   // monsters
   for (const m of Object.values(S.mons)) {
     if (m.alive) {
@@ -480,18 +495,15 @@ function startMatch(isReplay) {
   last = performance.now(); requestAnimationFrame(frame);
 }
 let acc = 0, last = 0, lastUi = 0, feedSeen = 0;
-function doCall(team, type) {
-  if (OMM.coachCall(S, team, type)) { if (!replaying) calls.push({ tick: S.tick, team, type }); return true; }
+function doCall(team) {
+  if (OMM.coachCall(S, team)) { if (!replaying) calls.push({ tick: S.tick, team }); return true; }
   return false;
 }
+// The AI coach makes the call when it has the numbers, or now and then after the laning phase with even numbers.
 function oppCoach() {
-  if (replaying || S.tick % 10) return;
-  const T = S.teams[1]; if (T.callsLeft <= 0 || (T.call && T.call.until > S.time)) return;
+  if (replaying || S.tick % 10 || !OMM.canCall(S, 1)) return;
   const al = t => S.champs.filter(c => c.team === t && c.alive).length;
-  let gd = 0; for (const c of S.champs) gd += c.team === 1 ? c.gold : -c.gold;
-  if (al(1) - al(0) >= 2) doCall(1, 'fight');
-  else if (gd < -1800 && S.champs.filter(c => c.team === 1 && c.alive && c.hp / c.maxHp < 0.5).length >= 3) doCall(1, 'retreat');
-  else if (S.mons.colossus.alive && al(1) >= al(0) && S.rng() < 0.03) doCall(1, 'objective');
+  if (al(1) - al(0) >= 2 || (S.time >= 150 && al(1) >= al(0) && S.rng() < 0.02)) doCall(1);
 }
 function frame(now) {
   if (!$('s-match').classList.contains('show')) return;
@@ -499,7 +511,7 @@ function frame(now) {
   if (!paused && !S.over) {
     acc += dt * speed * SIM_RATE; let n = 0;
     while (acc >= DT && n < 400 && !S.over) {
-      if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type);
+      if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team);
       OMM.step(S); oppCoach(); acc -= DT; n++;
     }
   }
@@ -513,14 +525,33 @@ function invHtml(c, eco) {
   const it = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('');
   return `<div class="inv">${it}${'<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length))}${eco ? `<span class="eco">${c.cs} cs · <b>${Math.floor(c.purse)}g</b></span>` : ''}</div>`;
 }
+// What our call is doing right now, or how the last one went.
+function callStatus(T) {
+  if (T.call) {
+    const m = S.mons[T.call.obj], left = Math.max(0, Math.ceil(T.call.until - S.time));
+    const able = S.champs.filter(c => c.team === 0 && c.alive && !c.retreating && c.recallT <= 0);
+    const near = able.filter(c => Math.hypot(c.x - m.x, c.y - m.y) < 380).length;
+    const line = T.call.phase === 'gather' ? `<b>Grouping up</b> for the ${m.name}: ${near} of ${able.length} there · ${left}s`
+      : `<b>Going in</b> on the ${m.name}: ${Math.round(m.hp / m.maxHp * 100)}% HP left · ${left}s`;
+    return line + (T.call.phase === 'go' ? `<div class="call-bar"><i style="width:${(100 - m.hp / m.maxHp * 100).toFixed(0)}%"></i></div>` : '');
+  }
+  const last = T.callLog[T.callLog.length - 1];
+  if (!last) return 'The team drops what it is doing, groups up and takes the Colossus (or the Warden if it is down).';
+  const nm = S.mons[last.obj].name;
+  return last.how === 'took' ? `<span class="ok">Last call worked: took the ${nm} in ${Math.round(last.end - last.at)}s.</span>`
+    : `<span class="bad">Last call failed: ${({ lost: `the enemy took the ${nm}`, time: `ran out of time on the ${nm}`, down: 'too many of the team went down' })[last.how]}.</span>`;
+}
 function updatePanel() {
   for (const t of [0, 1]) { $('k' + t).textContent = S.teams[t].kills; $('tw' + t).textContent = `${S.teams[t].towers} tower${S.teams[t].towers === 1 ? '' : 's'}${S.teams[t].wardenStacks ? ' · ' + S.teams[t].wardenStacks + ' Warden' : ''}${S.teams[t].siegeUntil > S.time ? ' · siege' : ''}`; }
   $('clock').textContent = OMM.fmt(S.time);
   let gd = 0; for (const c of S.champs) gd += c.team === 0 ? c.gold : -c.gold;
   $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${gd > 0 ? esc(MY) : esc(oppClub)} +${(Math.abs(gd) / 1000).toFixed(1)}k gold</span>`;
   const T = S.teams[0];
-  $('callsLeft').textContent = replaying ? 'Replay' : T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
-  for (const b of document.querySelectorAll('[data-call]')) b.disabled = replaying || S.over || T.callsLeft <= 0 || !!(T.call && T.call.until > S.time);
+  $('callsLeft').textContent = replaying ? 'Replay' : `${T.callsLeft} of ${OMM.CALLS} left`;
+  const tgt = OMM.callTarget(S), btn = $('callBtn');
+  btn.disabled = replaying || !OMM.canCall(S, 0);
+  btn.textContent = T.call ? `Taking the ${S.mons[T.call.obj].name}…` : tgt ? `Take the ${tgt.name}` : 'No objective up';
+  $('callSt').innerHTML = callStatus(T);
   $('crows').innerHTML = [0, 1].map(t => S.champs.filter(c => c.team === t).map(c => `
     <div class="cr ${c.alive ? '' : 'dead'}">${glyph(c.def)}<div><b>${c.def.name}</b> <span class="mute">${esc(c.player.name)}${c.alive ? '' : ' · ' + Math.ceil(c.respawnAt - S.time) + 's'}</span>
     <div class="hp"><i style="width:${(c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0)}%;background:${TEAM_COL[t]}"></i></div>${invHtml(c, true)}</div>
@@ -530,7 +561,7 @@ function updatePanel() {
     const f = $('feed');
     for (let i = feedSeen; i < ev.length; i++) {
       const e = ev[i]; const d = document.createElement('div');
-      d.className = e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '';
+      d.className = (e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '') + (e.type === 'call' ? ' call' : '');
       d.innerHTML = `<time>${OMM.fmt(e.t)}</time>`; d.append(document.createTextNode(e.text));
       f.prepend(d);
     }
@@ -544,11 +575,11 @@ function renderSpeed() {
 $('speed').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; buzz('light');
   const v = b.dataset.s;
-  if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type); OMM.step(S); oppCoach(); } }
+  if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team); OMM.step(S); oppCoach(); } }
   else if (+v === 0) paused = !paused; else { speed = +v; paused = false; }
   renderSpeed();
 };
-for (const b of document.querySelectorAll('[data-call]')) b.onclick = () => { buzz('heavy'); doCall(0, b.dataset.call); updatePanel(); };
+$('callBtn').onclick = () => { buzz('heavy'); doCall(0); updatePanel(); };
 
 // ---------- Result ----------
 function showResult() {
@@ -633,7 +664,7 @@ if (EMBED) {
   $('again').textContent = 'Back to the match lobby';
   for (const el of document.querySelectorAll('h3.tide, .score .tide.small')) if (el.textContent === 'Tide') el.textContent = MY;
   const hp = document.querySelectorAll('.hero p');
-  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Draft five champions, set your tactics, then watch the match. You get three coaching calls.`;
+  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Draft five champions, set your tactics, then watch the match. You get three coaching calls: each one sends the team to take the Colossus (or the Warden).`;
   hp[1].textContent = 'Exhibition vs CPU. Your starting five from the Team tab play. Only the first result counts.';
 }
 {

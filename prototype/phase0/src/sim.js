@@ -405,7 +405,7 @@ function createMatch(opts) {
   const rng = makeRng(opts.seed);
   const S = {
     rng, time: 0, tick: 0, units: [], fx: [], events: [], effects: [], over: false, winner: null, uid: 1,
-    teams: [0, 1].map(t => ({ idx: t, name: opts.teams[t].name, tactic: opts.teams[t].tactic, mode: 'lane', target: null, call: null, callsLeft: 3,
+    teams: [0, 1].map(t => ({ idx: t, name: opts.teams[t].name, tactic: opts.teams[t].tactic, mode: 'lane', target: null, call: null, callsLeft: CALLS, callLog: [],
       kills: 0, towers: 0, objectives: [], wardenStacks: 0, siegeUntil: 0, objCommit: null, objUntil: 0, pushLane: 'mid', gankAt: 22, gankLane: null, gankUntil: 0 })),
     goldHist: [], nextWave: 4, firstBlood: false, fightLog: [], openFight: null,
     mons: {
@@ -519,7 +519,7 @@ function wantsShop(S, u) {
   if (u.purse < hold || u.purse < 300) return false;
   if (T.mode === 'defend' || T.mode === 'push') return false;
   if (T.mode === 'objective' && T.target && dist(u, T.target) < 600) return false;
-  if (T.call && T.call.until > S.time && T.call.type !== 'retreat') return false;
+  if (T.call) return false;
   if (S.champs.some(e => e.alive && e.team !== u.team && dist(e, u) < 420)) return false;
   if (dist(u, BASE[u.team]) < 300) return false;
   // Good Macro clears the wave before leaving lane; poor Macro walks away from a full wave.
@@ -686,6 +686,7 @@ function kill(S, src, tgt) {
     }
     team.objectives.push(tgt.type);
     team.objCommit = null;
+    for (const tt of [0, 1]) if (S.teams[tt].call && S.teams[tt].call.obj === tgt.type) endCall(S, tt, tt === t ? 'took' : 'lost');
     addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, team: t });
   }
 }
@@ -719,21 +720,24 @@ function goldDiff(S) { let g = 0; for (const u of S.champs) g += u.team === 0 ? 
 function teamThink(S, t) {
   const T = S.teams[t], E = S.teams[1 - t];
   const mine = champsOf(S, t).filter(c => c.alive), theirs = champsOf(S, 1 - t).filter(c => c.alive);
-  const call = T.call && T.call.until > S.time ? T.call : null;
-  if (T.call && !call) T.call = null;
+  if (T.call && T.call.until <= S.time) endCall(S, t, 'time');
+  const call = T.call;
   const time = S.time;
 
   if (call) {
-    if (call.type === 'fight') {
-      T.mode = 'group';
-      if (theirs.length) { const c = centroid(theirs); T.target = c; } else T.target = teamPos(t, T.pushLane, laneFront(S, t, T.pushLane));
+    const m = S.mons[call.obj];
+    if (m.alive && mine.length >= 2) {
+      T.mode = 'objective'; T.target = m; T.objCommit = null;
+      // Gather phase: wait at the staging spot until the healthy ones are together (or 15s), then go in as one.
+      if (call.phase === 'gather') {
+        const st = callStage(S, t, m), able = mine.filter(c => !c.retreating && c.recallT <= 0);
+        if (time - call.at >= 15 || (able.length >= 2 && able.filter(c => dist(c, st) < 150).length >= Math.min(4, able.length))) {
+          call.phase = 'go'; log(S, 'call', `${T.name} are grouped: going in on the ${m.name}`, { team: t, call: 'go' });
+        }
+      }
       return;
     }
-    if (call.type === 'objective') {
-      const o = bestObjective(S, t, true);
-      if (o) { T.mode = 'objective'; T.target = o; return; }
-    }
-    if (call.type === 'retreat') { T.mode = 'retreat'; T.target = BASE[t]; return; }
+    endCall(S, t, m.alive ? 'down' : 'lost');
   }
 
   // Defend: enemies sieging our structure. Two or more: the whole team comes. One: the two closest go.
@@ -804,8 +808,8 @@ function power(cs) { let hp = 0, dps = 0; for (const c of cs) { hp += c.hp + c.s
 
 function champThink(S, u) {
   const T = S.teams[u.team];
-  const call = T.call && T.call.until > S.time ? T.call.type : null;
-  const aggr = call === 'fight' ? 'aggressive' : call === 'retreat' ? 'safe' : T.tactic.aggr;
+  const call = T.call;
+  const aggr = T.tactic.aggr;
   if (u.stunT > 0) return;
 
   const hpPct = u.hp / u.maxHp;
@@ -822,7 +826,11 @@ function champThink(S, u) {
   }
   if (S.tick % 10 === 5 && wantsShop(S, u)) { u.retreating = true; startRecall(S, u); u.act = 'recall'; return; }
 
-  const enemies = S.champs.filter(e => e.alive && e.team !== u.team && dist(e, u) < 340);
+  // On a coaching call the team stays on task: it only answers enemies right on top of it and doesn't chase.
+  const enemies = S.champs.filter(e => e.alive && e.team !== u.team && dist(e, u) < 340 &&
+    (!call || dist(e, u) < u.range + 40));
+  // Gathering for a call: anyone hurt goes home to heal first, so the team goes in healthy.
+  if (call && call.phase === 'gather' && hpPct < 0.55 && dist(u, BASE[u.team]) > 260 && !enemies.length) { u.retreating = true; return; }
   if (hpPct < (RETREAT_THR[aggr] + (u.st.MAC - 50) / 600) * (T.mode === 'push' ? 0.6 : 1) && !(enemies.some(e => e.hp / e.maxHp < 0.15 && dist(e, u) < u.range + 30))) { u.retreating = true; return; }
   if (T.mode === 'retreat') {
     // fall back toward own inner tower area; heal at base
@@ -851,12 +859,12 @@ function champThink(S, u) {
     // or a kill in reach; otherwise fall through to last-hitting.
     const farming = u.lane && S.time < LANE_PHASE && T.mode !== 'defend' && T.mode !== 'push' && S.units.some(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 190);
     const need = farming ? thr * (1.45 - u.st.LAN / 400) : thr;
-    if (ratio >= need || (lowTarget && hpPct > 0.35) || call === 'fight') {
+    if (ratio >= need || (lowTarget && hpPct > 0.35)) {
       const tgt = chooseTarget(u, enemies);
       if (tgt) {
         // Don't dive an enemy tower for a healthy target unless we have numbers.
         const tw = enemyTowerCovering(S, u.team, tgt);
-        if (!tw || tgt.hp / tgt.maxHp < 0.3 || allies.length >= 3 || call === 'fight') { u.act = 'fight'; attackOrApproach(S, u, tgt); return; }
+        if (!tw || tgt.hp / tgt.maxHp < 0.3 || allies.length >= 3) { u.act = 'fight'; attackOrApproach(S, u, tgt); return; }
       }
     } else if (ratio < thr * 0.7) {
       // Disengage toward own side.
@@ -869,11 +877,14 @@ function champThink(S, u) {
     }
   }
 
-  // Objective fighting.
+  // Objective fighting. On a coaching call the team gathers first and starts together (three at the pit, or
+  // everyone still standing if fewer), so nobody face-tanks the monster alone while the rest walk over.
   if (T.mode === 'objective' && T.target && T.target.kind === 'mon' && T.target.alive) {
     const m = T.target;
-    if (dist(u, m) < 170) { u.act = 'monster'; attackOrApproach(S, u, m); return; }
+    if (dist(u, m) < 170 && (!call || call.phase === 'go')) { u.act = 'monster'; attackOrApproach(S, u, m); return; }
   }
+  // On a coaching call nobody stops to farm or hit towers on the way to the pit.
+  if (call && T.mode === 'objective') { const p = destination(S, u); u.act = 'move'; if (p) moveTo(S, u, p.x, p.y); return; }
 
   // Farm minions nearby.
   const mins = S.units.filter(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 190);
@@ -938,6 +949,7 @@ function retreatPoint(S, u) {
 function destination(S, u) {
   const T = S.teams[u.team];
   if (T.mode === 'retreat') return BASE[u.team];
+  if (T.mode === 'objective' && T.target && T.call && T.call.phase === 'gather') { const p = callStage(S, u.team, T.target), o = GATHER_SPOTS[u.uid % 5]; return { x: p.x + o[0], y: p.y + o[1] }; }
   if (T.mode === 'objective' && T.target) {
     const m = T.target; const toward = BASE[u.team];
     const d = dist(m, toward); const off = (u.def.cls === 'Marksman' || u.def.cls === 'Mage' || u.def.cls === 'Support') ? 110 : 60;
@@ -1242,15 +1254,32 @@ function step(S) {
   if (S.over) { closeFight(S); S.goldHist.push({ t: S.time, d: goldDiff(S) }); }
 }
 
-function coachCall(S, t, type) {
-  const T = S.teams[t];
-  if (T.callsLeft <= 0 || S.over) return false;
-  T.callsLeft--; T.call = { type, until: S.time + (type === 'objective' ? 22 : 15) };
-  if (type === 'objective') T.objCommit = null;
-  if (type === 'retreat') for (const c of champsOf(S, t)) if (c.alive && c.hp / c.maxHp < 0.8) c.retreating = true;
-  const label = { fight: 'Group up and fight', objective: 'Take the next objective', retreat: 'Fall back and reset' }[type];
-  log(S, 'call', `${T.name} coach: “${label}”`, { team: t });
+// The one coaching call: "Take the objective". The team drops what it is doing (no farming, sieging or shopping),
+// gathers at the Colossus (or the Warden if the Colossus is down), starts on it together and fights anyone who
+// contests. It lasts until the monster dies or CALL_T runs out, or ends early if fewer than two are left standing.
+// Returns false (and spends nothing) when it can't be made: no calls left, a call already running, or no monster up.
+const CALL_T = 45, CALLS = 3;
+const GATHER_SPOTS = [[0, 0], [38, 12], [-38, -12], [12, -38], [-12, 38]]; // spread round the staging spot (fixed offsets, no trig: replays stay exact)
+// Where the team gathers before going in: on its own side of the pit.
+function callStage(S, t, m) { const b = BASE[t], d = dist(m, b) || 1; return { x: m.x + (b.x - m.x) / d * 230, y: m.y + (b.y - m.y) / d * 230 }; }
+function callTarget(S) { return S.mons.colossus.alive ? S.mons.colossus : S.mons.warden.alive ? S.mons.warden : null; }
+function canCall(S, t) { const T = S.teams[t]; return !S.over && T.callsLeft > 0 && !T.call && !!callTarget(S) && champsOf(S, t).filter(c => c.alive).length >= 2; }
+function coachCall(S, t) {
+  if (!canCall(S, t)) return false;
+  const T = S.teams[t], m = callTarget(S);
+  T.callsLeft--; T.call = { obj: m.type, at: S.time, until: S.time + CALL_T, phase: 'gather' };
+  T.objCommit = null; T.mode = 'objective'; T.target = m;
+  log(S, 'call', `${T.name} coach: “Take the ${m.name}!”`, { team: t, x: m.x, y: m.y, obj: m.type, call: 'start' });
   return true;
+}
+function endCall(S, t, how) {
+  const T = S.teams[t], c = T.call; if (!c) return;
+  T.call = null; T.objCommit = null;
+  const name = S.mons[c.obj].name, secs = Math.round(S.time - c.at);
+  const text = { took: `Call worked: ${T.name} took the ${name} in ${secs}s`, lost: `Call failed: ${T.name} lost the ${name}`,
+    time: `Call ran out: ${T.name} couldn't finish the ${name}`, down: `Call called off: too many of ${T.name} are down` }[how];
+  T.callLog.push({ obj: c.obj, at: c.at, end: S.time, how, hpLeft: S.mons[c.obj].alive ? Math.round(S.mons[c.obj].hp / S.mons[c.obj].maxHp * 100) : 0 });
+  log(S, 'call', text, { team: t, call: how });
 }
 
 // Fingerprint of a finished match, stored with every league result so a replay can prove it played out exactly
@@ -1307,6 +1336,11 @@ function analyze(S, picks) {
   const gEnd = goldDiff(S) * (w === 0 ? 1 : -1);
   if (W.kills < L.kills || gEnd < -1500) out.unshift({ team: w, text: `Upset: ${W.name} were behind (${W.kills} kills to ${L.kills}${gEnd < 0 ? `, ${(-gEnd / 1000).toFixed(1)}k gold down` : ''}) but broke the core while ${L.name} were away from their base.` });
   // Tactics
+  for (const t of [0, 1]) {
+    const L = S.teams[t].callLog; if (!L.length) continue;
+    const ok = L.filter(c => c.how === 'took');
+    out.push({ team: t, text: `Coaching: ${S.teams[t].name} made ${L.length} call${L.length > 1 ? 's' : ''} and ${ok.length === L.length ? (L.length > 1 ? 'all worked' : 'it worked') : ok.length ? ok.length + ' worked' : 'none worked'}${ok.length ? ` (${ok.map(c => `${S.mons[c.obj].name} at ${fmt(c.end)}`).join(', ')})` : ''}.` });
+  }
   out.push({ team: null, text: `Tactics: ${S.teams[0].name} played ${S.teams[0].tactic.aggr} / ${S.teams[0].tactic.focus}; ${S.teams[1].name} played ${S.teams[1].tactic.aggr} / ${S.teams[1].tactic.focus}.` });
   // MVP
   const all = S.units.filter(u => u.kind === 'champ');
@@ -1333,6 +1367,6 @@ function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t 
 
 const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
   makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment,
-  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, fingerprint, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
+  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, fingerprint, coachCall, canCall, callTarget, callStage, CALL_T, CALLS, analyze, compProfile, fmt, counters, DT, structureVulnerable };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

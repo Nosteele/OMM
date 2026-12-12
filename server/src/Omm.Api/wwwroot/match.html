@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OMM match</title>
-<meta name="claude:search" content="A playable prototype of a MOBA team-manager game: draft five of ten pixel-art champions against an AI club, set team tactics, then watch a top-down 5v5 match simulate with three coaching calls. Pixel-art sprites on a grassy three-lane map with a river and jungle trees, blue and red teams, a live event feed and a post-match report explaining why the match was won.">
+<meta name="claude:search" content="A playable prototype of a MOBA team-manager game: draft five of ten pixel-art champions against an AI club, set team tactics, then watch a top-down 5v5 match simulate with three coaching calls to take an objective. Pixel-art sprites on a grassy three-lane map with a river and jungle trees, blue and red teams, a live event feed and a post-match report explaining why the match was won.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -167,6 +167,9 @@ button.primary.banb{background:#c8402f;border-color:#c8402f;color:#fff}
 .ctrl button{padding:0 12px}
 .calls{background:var(--panel);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .calls .row button{flex:1 1 30%;font-size:13px;padding:0 8px}
+.call-st{font-size:12px;color:var(--mute);margin-top:6px;min-height:16px}.call-st b{color:var(--ink)}.call-st .ok{color:#7bd88f}.call-st .bad{color:#ff8a7a}
+.call-bar{height:5px;background:#000a;border-radius:3px;overflow:hidden;margin-top:4px}.call-bar i{display:block;height:100%;background:#f2c14e}
+.feed .call{font-weight:600}
 .champs{background:var(--panel);border-radius:12px;padding:6px 10px;margin-bottom:10px}
 .cr{display:grid;grid-template-columns:28px minmax(0,1fr) 30px 66px;gap:8px;align-items:center;padding:4px 0;font-size:13px}
 .cr svg{width:28px;height:28px}
@@ -219,7 +222,7 @@ th{color:var(--mute);font-weight:500}
     <canvas id="heroMap" width="600" height="600" aria-label="Preview of the match map"></canvas>
     <div>
       <h2 style="font-size:32px;margin-bottom:12px">Draft. Plan. Watch.</h2>
-      <p>You manage <b class="tide">Tide</b>. Draft five champions against an AI club, splitting the ten between you, set your tactics, then watch a 5v5 match play out on a three-lane map. You get three coaching calls per match.</p>
+      <p>You manage <b class="tide">Tide</b>. Draft five champions against an AI club, splitting the ten between you, set your tactics, then watch a 5v5 match play out on a three-lane map. You get three coaching calls per match: each one sends the team to take the Colossus (or the Warden).</p>
       <p class="mute small">Phase 0 test build. 16 original champions, placeholder art, AI opponent. Matches run about 3 minutes at 1x.</p>
       <div class="row" style="margin-top:16px"><button class="primary" id="goDraft">Start the draft</button><button id="newOpp">New opponent</button></div>
     </div>
@@ -269,8 +272,9 @@ th{color:var(--mute);font-weight:500}
     <div>
       <div class="score"><div><div class="small tide">Tide</div><div class="k tide" id="k0">0</div><div class="small mute" id="tw0"></div></div><div><div class="clock" id="clock">0:00</div><div class="lead" id="lead"></div></div><div class="r"><div class="small ember" id="oppName3"></div><div class="k ember" id="k1">0</div><div class="small mute" id="tw1"></div></div></div>
       <div class="ctrl" id="speed"></div>
-      <div class="calls"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Coaching calls</b><span class="small mute" id="callsLeft"></span></div>
-        <div class="row"><button data-call="fight">Group and fight</button><button data-call="objective">Take objective</button><button data-call="retreat">Fall back</button></div></div>
+      <div class="calls"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Coaching call</b><span class="small mute" id="callsLeft"></span></div>
+        <div class="row"><button data-call="objective" id="callBtn">Take the objective</button></div>
+        <div class="call-st" id="callSt" aria-live="polite"></div></div>
       <div class="champs" id="crows"></div>
       <div class="feed" id="feed" aria-live="polite"></div>
     </div>
@@ -2216,7 +2220,7 @@ function createMatch(opts) {
   const rng = makeRng(opts.seed);
   const S = {
     rng, time: 0, tick: 0, units: [], fx: [], events: [], effects: [], over: false, winner: null, uid: 1,
-    teams: [0, 1].map(t => ({ idx: t, name: opts.teams[t].name, tactic: opts.teams[t].tactic, mode: 'lane', target: null, call: null, callsLeft: 3,
+    teams: [0, 1].map(t => ({ idx: t, name: opts.teams[t].name, tactic: opts.teams[t].tactic, mode: 'lane', target: null, call: null, callsLeft: CALLS, callLog: [],
       kills: 0, towers: 0, objectives: [], wardenStacks: 0, siegeUntil: 0, objCommit: null, objUntil: 0, pushLane: 'mid', gankAt: 22, gankLane: null, gankUntil: 0 })),
     goldHist: [], nextWave: 4, firstBlood: false, fightLog: [], openFight: null,
     mons: {
@@ -2330,7 +2334,7 @@ function wantsShop(S, u) {
   if (u.purse < hold || u.purse < 300) return false;
   if (T.mode === 'defend' || T.mode === 'push') return false;
   if (T.mode === 'objective' && T.target && dist(u, T.target) < 600) return false;
-  if (T.call && T.call.until > S.time && T.call.type !== 'retreat') return false;
+  if (T.call) return false;
   if (S.champs.some(e => e.alive && e.team !== u.team && dist(e, u) < 420)) return false;
   if (dist(u, BASE[u.team]) < 300) return false;
   // Good Macro clears the wave before leaving lane; poor Macro walks away from a full wave.
@@ -2497,6 +2501,7 @@ function kill(S, src, tgt) {
     }
     team.objectives.push(tgt.type);
     team.objCommit = null;
+    for (const tt of [0, 1]) if (S.teams[tt].call && S.teams[tt].call.obj === tgt.type) endCall(S, tt, tt === t ? 'took' : 'lost');
     addFx(S, { k: 'boom', x: tgt.x, y: tgt.y, team: t });
   }
 }
@@ -2530,21 +2535,24 @@ function goldDiff(S) { let g = 0; for (const u of S.champs) g += u.team === 0 ? 
 function teamThink(S, t) {
   const T = S.teams[t], E = S.teams[1 - t];
   const mine = champsOf(S, t).filter(c => c.alive), theirs = champsOf(S, 1 - t).filter(c => c.alive);
-  const call = T.call && T.call.until > S.time ? T.call : null;
-  if (T.call && !call) T.call = null;
+  if (T.call && T.call.until <= S.time) endCall(S, t, 'time');
+  const call = T.call;
   const time = S.time;
 
   if (call) {
-    if (call.type === 'fight') {
-      T.mode = 'group';
-      if (theirs.length) { const c = centroid(theirs); T.target = c; } else T.target = teamPos(t, T.pushLane, laneFront(S, t, T.pushLane));
+    const m = S.mons[call.obj];
+    if (m.alive && mine.length >= 2) {
+      T.mode = 'objective'; T.target = m; T.objCommit = null;
+      // Gather phase: wait at the staging spot until the healthy ones are together (or 15s), then go in as one.
+      if (call.phase === 'gather') {
+        const st = callStage(S, t, m), able = mine.filter(c => !c.retreating && c.recallT <= 0);
+        if (time - call.at >= 15 || (able.length >= 2 && able.filter(c => dist(c, st) < 150).length >= Math.min(4, able.length))) {
+          call.phase = 'go'; log(S, 'call', `${T.name} are grouped: going in on the ${m.name}`, { team: t, call: 'go' });
+        }
+      }
       return;
     }
-    if (call.type === 'objective') {
-      const o = bestObjective(S, t, true);
-      if (o) { T.mode = 'objective'; T.target = o; return; }
-    }
-    if (call.type === 'retreat') { T.mode = 'retreat'; T.target = BASE[t]; return; }
+    endCall(S, t, m.alive ? 'down' : 'lost');
   }
 
   // Defend: enemies sieging our structure. Two or more: the whole team comes. One: the two closest go.
@@ -2615,8 +2623,8 @@ function power(cs) { let hp = 0, dps = 0; for (const c of cs) { hp += c.hp + c.s
 
 function champThink(S, u) {
   const T = S.teams[u.team];
-  const call = T.call && T.call.until > S.time ? T.call.type : null;
-  const aggr = call === 'fight' ? 'aggressive' : call === 'retreat' ? 'safe' : T.tactic.aggr;
+  const call = T.call;
+  const aggr = T.tactic.aggr;
   if (u.stunT > 0) return;
 
   const hpPct = u.hp / u.maxHp;
@@ -2633,7 +2641,11 @@ function champThink(S, u) {
   }
   if (S.tick % 10 === 5 && wantsShop(S, u)) { u.retreating = true; startRecall(S, u); u.act = 'recall'; return; }
 
-  const enemies = S.champs.filter(e => e.alive && e.team !== u.team && dist(e, u) < 340);
+  // On a coaching call the team stays on task: it only answers enemies right on top of it and doesn't chase.
+  const enemies = S.champs.filter(e => e.alive && e.team !== u.team && dist(e, u) < 340 &&
+    (!call || dist(e, u) < u.range + 40));
+  // Gathering for a call: anyone hurt goes home to heal first, so the team goes in healthy.
+  if (call && call.phase === 'gather' && hpPct < 0.55 && dist(u, BASE[u.team]) > 260 && !enemies.length) { u.retreating = true; return; }
   if (hpPct < (RETREAT_THR[aggr] + (u.st.MAC - 50) / 600) * (T.mode === 'push' ? 0.6 : 1) && !(enemies.some(e => e.hp / e.maxHp < 0.15 && dist(e, u) < u.range + 30))) { u.retreating = true; return; }
   if (T.mode === 'retreat') {
     // fall back toward own inner tower area; heal at base
@@ -2662,12 +2674,12 @@ function champThink(S, u) {
     // or a kill in reach; otherwise fall through to last-hitting.
     const farming = u.lane && S.time < LANE_PHASE && T.mode !== 'defend' && T.mode !== 'push' && S.units.some(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 190);
     const need = farming ? thr * (1.45 - u.st.LAN / 400) : thr;
-    if (ratio >= need || (lowTarget && hpPct > 0.35) || call === 'fight') {
+    if (ratio >= need || (lowTarget && hpPct > 0.35)) {
       const tgt = chooseTarget(u, enemies);
       if (tgt) {
         // Don't dive an enemy tower for a healthy target unless we have numbers.
         const tw = enemyTowerCovering(S, u.team, tgt);
-        if (!tw || tgt.hp / tgt.maxHp < 0.3 || allies.length >= 3 || call === 'fight') { u.act = 'fight'; attackOrApproach(S, u, tgt); return; }
+        if (!tw || tgt.hp / tgt.maxHp < 0.3 || allies.length >= 3) { u.act = 'fight'; attackOrApproach(S, u, tgt); return; }
       }
     } else if (ratio < thr * 0.7) {
       // Disengage toward own side.
@@ -2680,11 +2692,14 @@ function champThink(S, u) {
     }
   }
 
-  // Objective fighting.
+  // Objective fighting. On a coaching call the team gathers first and starts together (three at the pit, or
+  // everyone still standing if fewer), so nobody face-tanks the monster alone while the rest walk over.
   if (T.mode === 'objective' && T.target && T.target.kind === 'mon' && T.target.alive) {
     const m = T.target;
-    if (dist(u, m) < 170) { u.act = 'monster'; attackOrApproach(S, u, m); return; }
+    if (dist(u, m) < 170 && (!call || call.phase === 'go')) { u.act = 'monster'; attackOrApproach(S, u, m); return; }
   }
+  // On a coaching call nobody stops to farm or hit towers on the way to the pit.
+  if (call && T.mode === 'objective') { const p = destination(S, u); u.act = 'move'; if (p) moveTo(S, u, p.x, p.y); return; }
 
   // Farm minions nearby.
   const mins = S.units.filter(m => m.kind === 'minion' && m.alive && m.team !== u.team && dist(m, u) < 190);
@@ -2749,6 +2764,7 @@ function retreatPoint(S, u) {
 function destination(S, u) {
   const T = S.teams[u.team];
   if (T.mode === 'retreat') return BASE[u.team];
+  if (T.mode === 'objective' && T.target && T.call && T.call.phase === 'gather') { const p = callStage(S, u.team, T.target), o = GATHER_SPOTS[u.uid % 5]; return { x: p.x + o[0], y: p.y + o[1] }; }
   if (T.mode === 'objective' && T.target) {
     const m = T.target; const toward = BASE[u.team];
     const d = dist(m, toward); const off = (u.def.cls === 'Marksman' || u.def.cls === 'Mage' || u.def.cls === 'Support') ? 110 : 60;
@@ -3053,15 +3069,32 @@ function step(S) {
   if (S.over) { closeFight(S); S.goldHist.push({ t: S.time, d: goldDiff(S) }); }
 }
 
-function coachCall(S, t, type) {
-  const T = S.teams[t];
-  if (T.callsLeft <= 0 || S.over) return false;
-  T.callsLeft--; T.call = { type, until: S.time + (type === 'objective' ? 22 : 15) };
-  if (type === 'objective') T.objCommit = null;
-  if (type === 'retreat') for (const c of champsOf(S, t)) if (c.alive && c.hp / c.maxHp < 0.8) c.retreating = true;
-  const label = { fight: 'Group up and fight', objective: 'Take the next objective', retreat: 'Fall back and reset' }[type];
-  log(S, 'call', `${T.name} coach: “${label}”`, { team: t });
+// The one coaching call: "Take the objective". The team drops what it is doing (no farming, sieging or shopping),
+// gathers at the Colossus (or the Warden if the Colossus is down), starts on it together and fights anyone who
+// contests. It lasts until the monster dies or CALL_T runs out, or ends early if fewer than two are left standing.
+// Returns false (and spends nothing) when it can't be made: no calls left, a call already running, or no monster up.
+const CALL_T = 45, CALLS = 3;
+const GATHER_SPOTS = [[0, 0], [38, 12], [-38, -12], [12, -38], [-12, 38]]; // spread round the staging spot (fixed offsets, no trig: replays stay exact)
+// Where the team gathers before going in: on its own side of the pit.
+function callStage(S, t, m) { const b = BASE[t], d = dist(m, b) || 1; return { x: m.x + (b.x - m.x) / d * 230, y: m.y + (b.y - m.y) / d * 230 }; }
+function callTarget(S) { return S.mons.colossus.alive ? S.mons.colossus : S.mons.warden.alive ? S.mons.warden : null; }
+function canCall(S, t) { const T = S.teams[t]; return !S.over && T.callsLeft > 0 && !T.call && !!callTarget(S) && champsOf(S, t).filter(c => c.alive).length >= 2; }
+function coachCall(S, t) {
+  if (!canCall(S, t)) return false;
+  const T = S.teams[t], m = callTarget(S);
+  T.callsLeft--; T.call = { obj: m.type, at: S.time, until: S.time + CALL_T, phase: 'gather' };
+  T.objCommit = null; T.mode = 'objective'; T.target = m;
+  log(S, 'call', `${T.name} coach: “Take the ${m.name}!”`, { team: t, x: m.x, y: m.y, obj: m.type, call: 'start' });
   return true;
+}
+function endCall(S, t, how) {
+  const T = S.teams[t], c = T.call; if (!c) return;
+  T.call = null; T.objCommit = null;
+  const name = S.mons[c.obj].name, secs = Math.round(S.time - c.at);
+  const text = { took: `Call worked: ${T.name} took the ${name} in ${secs}s`, lost: `Call failed: ${T.name} lost the ${name}`,
+    time: `Call ran out: ${T.name} couldn't finish the ${name}`, down: `Call called off: too many of ${T.name} are down` }[how];
+  T.callLog.push({ obj: c.obj, at: c.at, end: S.time, how, hpLeft: S.mons[c.obj].alive ? Math.round(S.mons[c.obj].hp / S.mons[c.obj].maxHp * 100) : 0 });
+  log(S, 'call', text, { team: t, call: how });
 }
 
 // Fingerprint of a finished match, stored with every league result so a replay can prove it played out exactly
@@ -3118,6 +3151,11 @@ function analyze(S, picks) {
   const gEnd = goldDiff(S) * (w === 0 ? 1 : -1);
   if (W.kills < L.kills || gEnd < -1500) out.unshift({ team: w, text: `Upset: ${W.name} were behind (${W.kills} kills to ${L.kills}${gEnd < 0 ? `, ${(-gEnd / 1000).toFixed(1)}k gold down` : ''}) but broke the core while ${L.name} were away from their base.` });
   // Tactics
+  for (const t of [0, 1]) {
+    const L = S.teams[t].callLog; if (!L.length) continue;
+    const ok = L.filter(c => c.how === 'took');
+    out.push({ team: t, text: `Coaching: ${S.teams[t].name} made ${L.length} call${L.length > 1 ? 's' : ''} and ${ok.length === L.length ? (L.length > 1 ? 'all worked' : 'it worked') : ok.length ? ok.length + ' worked' : 'none worked'}${ok.length ? ` (${ok.map(c => `${S.mons[c.obj].name} at ${fmt(c.end)}`).join(', ')})` : ''}.` });
+  }
   out.push({ team: null, text: `Tactics: ${S.teams[0].name} played ${S.teams[0].tactic.aggr} / ${S.teams[0].tactic.focus}; ${S.teams[1].name} played ${S.teams[1].tactic.aggr} / ${S.teams[1].tactic.focus}.` });
   // MVP
   const all = S.units.filter(u => u.kind === 'champ');
@@ -3144,11 +3182,11 @@ function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t 
 
 const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
   makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment,
-  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, fingerprint, coachCall, analyze, compProfile, fmt, counters, DT, structureVulnerable };
+  PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, fingerprint, coachCall, canCall, callTarget, callStage, CALL_T, CALLS, analyze, compProfile, fmt, counters, DT, structureVulnerable };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-OMM.SIM_VERSION = "efca4b06d794";
+OMM.SIM_VERSION = "c1e592df09c2";
 
 (function () {
   var W = null; try { W = window.parent !== window && window.parent.OMM_WATCH; } catch (e) {}
@@ -3528,6 +3566,21 @@ function draw(g, S, a) {
   g.imageSmoothingEnabled = false;
   g.drawImage(staticMap, 0, 0);
   const now = S.time + a * DT;
+  // coaching calls: a pulsing ring on the called monster, and while grouping a flag where the team gathers
+  for (const t of [0, 1]) {
+    const c = S.teams[t].call; if (!c) continue;
+    const m = S.mons[c.obj], pulse = 0.5 + 0.5 * Math.sin(now * 6), col = TEAM_COL[t];
+    g.strokeStyle = col; g.lineWidth = 4; g.globalAlpha = 0.5 + 0.4 * pulse;
+    g.setLineDash([14, 10]); g.beginPath(); g.arc(m.x, m.y, 112 + t * 22 + 8 * pulse, 0, 7); g.stroke(); g.setLineDash([]);
+    if (c.phase === 'gather') {
+      const st = OMM.callStage(S, t, m), sx = st.x, sy = st.y;
+      g.fillStyle = col + '40'; g.beginPath(); g.arc(sx, sy, 55, 0, 7); g.fill();
+      g.fillStyle = col; g.fillRect(sx - 2, sy - 34, 4, 34); g.beginPath(); g.moveTo(sx + 2, sy - 34); g.lineTo(sx + 26, sy - 26); g.lineTo(sx + 2, sy - 18); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = col; g.font = '700 20px "Chakra Petch",sans-serif'; g.textAlign = 'center';
+    g.fillText(c.phase === 'gather' ? 'GROUPING' : 'CALL', m.x, m.y - 124 - t * 26);
+  }
   // monsters
   for (const m of Object.values(S.mons)) {
     if (m.alive) {
@@ -3671,18 +3724,15 @@ function startMatch(isReplay) {
   last = performance.now(); requestAnimationFrame(frame);
 }
 let acc = 0, last = 0, lastUi = 0, feedSeen = 0;
-function doCall(team, type) {
-  if (OMM.coachCall(S, team, type)) { if (!replaying) calls.push({ tick: S.tick, team, type }); return true; }
+function doCall(team) {
+  if (OMM.coachCall(S, team)) { if (!replaying) calls.push({ tick: S.tick, team }); return true; }
   return false;
 }
+// The AI coach makes the call when it has the numbers, or now and then after the laning phase with even numbers.
 function oppCoach() {
-  if (replaying || S.tick % 10) return;
-  const T = S.teams[1]; if (T.callsLeft <= 0 || (T.call && T.call.until > S.time)) return;
+  if (replaying || S.tick % 10 || !OMM.canCall(S, 1)) return;
   const al = t => S.champs.filter(c => c.team === t && c.alive).length;
-  let gd = 0; for (const c of S.champs) gd += c.team === 1 ? c.gold : -c.gold;
-  if (al(1) - al(0) >= 2) doCall(1, 'fight');
-  else if (gd < -1800 && S.champs.filter(c => c.team === 1 && c.alive && c.hp / c.maxHp < 0.5).length >= 3) doCall(1, 'retreat');
-  else if (S.mons.colossus.alive && al(1) >= al(0) && S.rng() < 0.03) doCall(1, 'objective');
+  if (al(1) - al(0) >= 2 || (S.time >= 150 && al(1) >= al(0) && S.rng() < 0.02)) doCall(1);
 }
 function frame(now) {
   if (!$('s-match').classList.contains('show')) return;
@@ -3690,7 +3740,7 @@ function frame(now) {
   if (!paused && !S.over) {
     acc += dt * speed * SIM_RATE; let n = 0;
     while (acc >= DT && n < 400 && !S.over) {
-      if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type);
+      if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team);
       OMM.step(S); oppCoach(); acc -= DT; n++;
     }
   }
@@ -3704,14 +3754,33 @@ function invHtml(c, eco) {
   const it = c.items.map(id => `<img src="${ITEMICON.url(id)}" alt="${OMM.ITEM[id].name}" title="${OMM.ITEM[id].name}">`).join('');
   return `<div class="inv">${it}${'<i></i>'.repeat(Math.max(0, OMM.ITEM_SLOTS - c.items.length))}${eco ? `<span class="eco">${c.cs} cs · <b>${Math.floor(c.purse)}g</b></span>` : ''}</div>`;
 }
+// What our call is doing right now, or how the last one went.
+function callStatus(T) {
+  if (T.call) {
+    const m = S.mons[T.call.obj], left = Math.max(0, Math.ceil(T.call.until - S.time));
+    const able = S.champs.filter(c => c.team === 0 && c.alive && !c.retreating && c.recallT <= 0);
+    const near = able.filter(c => Math.hypot(c.x - m.x, c.y - m.y) < 380).length;
+    const line = T.call.phase === 'gather' ? `<b>Grouping up</b> for the ${m.name}: ${near} of ${able.length} there · ${left}s`
+      : `<b>Going in</b> on the ${m.name}: ${Math.round(m.hp / m.maxHp * 100)}% HP left · ${left}s`;
+    return line + (T.call.phase === 'go' ? `<div class="call-bar"><i style="width:${(100 - m.hp / m.maxHp * 100).toFixed(0)}%"></i></div>` : '');
+  }
+  const last = T.callLog[T.callLog.length - 1];
+  if (!last) return 'The team drops what it is doing, groups up and takes the Colossus (or the Warden if it is down).';
+  const nm = S.mons[last.obj].name;
+  return last.how === 'took' ? `<span class="ok">Last call worked: took the ${nm} in ${Math.round(last.end - last.at)}s.</span>`
+    : `<span class="bad">Last call failed: ${({ lost: `the enemy took the ${nm}`, time: `ran out of time on the ${nm}`, down: 'too many of the team went down' })[last.how]}.</span>`;
+}
 function updatePanel() {
   for (const t of [0, 1]) { $('k' + t).textContent = S.teams[t].kills; $('tw' + t).textContent = `${S.teams[t].towers} tower${S.teams[t].towers === 1 ? '' : 's'}${S.teams[t].wardenStacks ? ' · ' + S.teams[t].wardenStacks + ' Warden' : ''}${S.teams[t].siegeUntil > S.time ? ' · siege' : ''}`; }
   $('clock').textContent = OMM.fmt(S.time);
   let gd = 0; for (const c of S.champs) gd += c.team === 0 ? c.gold : -c.gold;
   $('lead').innerHTML = Math.abs(gd) < 100 ? 'Gold even' : `<span class="${gd > 0 ? 'tide' : 'ember'}">${gd > 0 ? esc(MY) : esc(oppClub)} +${(Math.abs(gd) / 1000).toFixed(1)}k gold</span>`;
   const T = S.teams[0];
-  $('callsLeft').textContent = replaying ? 'Replay' : T.call && T.call.until > S.time ? `Active: ${({ fight: 'fight', objective: 'objective', retreat: 'fall back' })[T.call.type]} · ${T.callsLeft} left` : `${T.callsLeft} left`;
-  for (const b of document.querySelectorAll('[data-call]')) b.disabled = replaying || S.over || T.callsLeft <= 0 || !!(T.call && T.call.until > S.time);
+  $('callsLeft').textContent = replaying ? 'Replay' : `${T.callsLeft} of ${OMM.CALLS} left`;
+  const tgt = OMM.callTarget(S), btn = $('callBtn');
+  btn.disabled = replaying || !OMM.canCall(S, 0);
+  btn.textContent = T.call ? `Taking the ${S.mons[T.call.obj].name}…` : tgt ? `Take the ${tgt.name}` : 'No objective up';
+  $('callSt').innerHTML = callStatus(T);
   $('crows').innerHTML = [0, 1].map(t => S.champs.filter(c => c.team === t).map(c => `
     <div class="cr ${c.alive ? '' : 'dead'}">${glyph(c.def)}<div><b>${c.def.name}</b> <span class="mute">${esc(c.player.name)}${c.alive ? '' : ' · ' + Math.ceil(c.respawnAt - S.time) + 's'}</span>
     <div class="hp"><i style="width:${(c.alive ? c.hp / c.maxHp * 100 : 0).toFixed(0)}%;background:${TEAM_COL[t]}"></i></div>${invHtml(c, true)}</div>
@@ -3721,7 +3790,7 @@ function updatePanel() {
     const f = $('feed');
     for (let i = feedSeen; i < ev.length; i++) {
       const e = ev[i]; const d = document.createElement('div');
-      d.className = e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '';
+      d.className = (e.type === 'objective' || e.type === 'spawn' ? 'obj' : e.type === 'item' ? 'item' : e.team != null ? 't' + e.team : '') + (e.type === 'call' ? ' call' : '');
       d.innerHTML = `<time>${OMM.fmt(e.t)}</time>`; d.append(document.createTextNode(e.text));
       f.prepend(d);
     }
@@ -3735,11 +3804,11 @@ function renderSpeed() {
 $('speed').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; buzz('light');
   const v = b.dataset.s;
-  if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team, c.type); OMM.step(S); oppCoach(); } }
+  if (v === 'skip') { while (!S.over) { if (replaying) for (const c of calls) if (c.tick === S.tick) OMM.coachCall(S, c.team); OMM.step(S); oppCoach(); } }
   else if (+v === 0) paused = !paused; else { speed = +v; paused = false; }
   renderSpeed();
 };
-for (const b of document.querySelectorAll('[data-call]')) b.onclick = () => { buzz('heavy'); doCall(0, b.dataset.call); updatePanel(); };
+$('callBtn').onclick = () => { buzz('heavy'); doCall(0); updatePanel(); };
 
 // ---------- Result ----------
 function showResult() {
@@ -3824,7 +3893,7 @@ if (EMBED) {
   $('again').textContent = 'Back to the match lobby';
   for (const el of document.querySelectorAll('h3.tide, .score .tide.small')) if (el.textContent === 'Tide') el.textContent = MY;
   const hp = document.querySelectorAll('.hero p');
-  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Draft five champions, set your tactics, then watch the match. You get three coaching calls.`;
+  hp[0].innerHTML = `You manage <b class="tide">${esc(MY)}</b> against <b class="ember">${esc(oppClub)}</b>. Draft five champions, set your tactics, then watch the match. You get three coaching calls: each one sends the team to take the Colossus (or the Warden).`;
   hp[1].textContent = 'Exhibition vs CPU. Your starting five from the Team tab play. Only the first result counts.';
 }
 {

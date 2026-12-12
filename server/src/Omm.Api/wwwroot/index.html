@@ -320,7 +320,7 @@
     <div class="pad" id="lobby">
       <div class="card mode">
         <div class="row spread"><h3>Exhibition vs CPU</h3><span class="pill">Available</span></div>
-        <div class="sub">Your starting five against a CPU side built from players near your level. Draft, set tactics, then watch it play out with three coaching calls.</div>
+        <div class="sub">Your starting five against a CPU side built from players near your level. Draft, set tactics, then watch it play out with three calls to send your team onto an objective.</div>
         <div id="readyNote" class="note sub"></div>
         <button class="primary" id="playCpu">Play vs CPU</button>
       </div>
@@ -1052,7 +1052,7 @@ function tutorialCopy(step) {
         DraftPlan.open(state.club, plan, () => { loadLeague(); loadTutorial(); }); } };
     case 'match': return {
       title: 'Play a friendly',
-      text: 'Try your team against a CPU side near your level. You draft, pick tactics and make three coaching calls. Friendlies don’t count for the league.',
+      text: 'Try your team against a CPU side near your level. You draft, pick tactics and make three calls to send your team onto an objective. Friendlies don’t count for the league.',
       go: 'Play vs CPU', act: () => { setView('match'); $('playCpu').click(); } };
     case 'league': {
       // Three short pages: this week, the weekly ladder, money and staying active.

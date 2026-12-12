@@ -1,7 +1,7 @@
 # Phase 0: match sim prototype
 
 A throwaway browser prototype that tests one question: is a ~3-minute watched match fun?
-You run a pick-and-ban draft against an AI club, choose tactics, watch a 5v5 sim with three coaching calls, and get a post-match report.
+You run a pick-and-ban draft against an AI club, choose tactics, watch a 5v5 sim with three coaching calls (each sends the team to take an objective), and get a post-match report.
 
 ## Layout
 
