@@ -25,7 +25,7 @@ public class MatchTests(ApiFactory f) : IClassFixture<ApiFactory>
 
     // Wages just under 400, so these never collide with MarketTests (which run in parallel and take the very cheapest).
     async Task<PlayerSummary[]> Cheap(string role, int n) =>
-        (await http.GetFromJsonAsync<Page<PlayerSummary>>($"/api/free-agents?role={role}&maxWage=400&sort=wage&dir=desc&limit={n}", Json))!.Items;
+        (await http.GetFromJsonAsync<Page<PlayerSummary>>($"/api/free-agents?role={role}&maxWage=100&sort=wage&dir=desc&limit={n}", Json))!.Items;
 
     static async Task<string?> ErrorCode(HttpResponseMessage res) =>
         (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString();
@@ -41,7 +41,7 @@ public class MatchTests(ApiFactory f) : IClassFixture<ApiFactory>
     public async Task Lineup_defaults_to_best_per_role_and_can_be_changed()
     {
         var club = await NewClub();
-        var pool = (await http.GetFromJsonAsync<Page<PlayerSummary>>("/api/free-agents?role=Mid&maxWage=400&sort=handle&dir=desc&limit=50", Json))!.Items;
+        var pool = (await http.GetFromJsonAsync<Page<PlayerSummary>>("/api/free-agents?role=Mid&maxWage=100&sort=handle&dir=desc&limit=50", Json))!.Items;
         var mids = new[] { pool[0], pool.First(p => p.Ovr != pool[0].Ovr) };   // distinct OVR so "best" is unambiguous
         club = await Sign(club.Id, mids[0].Id);
         club = await Sign(club.Id, mids[1].Id);

@@ -8,8 +8,11 @@ namespace Omm.Api;
 public class MarketRules
 {
     public int RosterLimit { get; set; } = 8;      // 5 starters + 3 subs (game plan)
-    public int StartingBalance { get; set; } = 10000;   // coins a new club starts with (there is no wage cap: clubs spend what they have)
+    public int StartingBalance { get; set; } = 10000;   // coins a new club starts with
     public int MaxContractSeasons { get; set; } = 3;
+    // There is no wage cap. To sign a player the bank must hold this many weeks of the wage bill, new player included
+    // (a Season is 4 weeks). Wages are coins per week, taken every Sunday at the rollover.
+    public int WageWeeks { get; set; } = 4;
 }
 
 // Public shapes. Nothing from player_hidden (true potential, dev rate, temperament, band, talent_z) appears here.
@@ -23,8 +26,9 @@ public record PlayerDetail(Guid Id, string Handle, string Role, string Archetype
     Guid? ClubId, string? ClubName, DateOnly? ClassWeek, bool Retired, Mastery[] Mastery, Move[] History);
 public record Page<T>(int Total, int Offset, int Limit, T[] Items);
 // Lineup: starting five in Top, Jungle, Mid, Carry, Support order (null where the roster has nobody for that role).
-// Balance: coins in the bank. Payroll: total Season wages. Wages are paid a quarter at each Split rollover.
-public record ClubInfo(Guid Id, string Name, int Payroll, int Balance, int RosterLimit, PlayerSummary[] Roster,
+// Balance: coins in the bank. WageBill: the roster's wages, coins per week, taken every Sunday at the rollover.
+// WageRoom: how much more weekly wage the club can take on right now (bank / WageWeeks - WageBill; negative = none).
+public record ClubInfo(Guid Id, string Name, int WageBill, int Balance, int WageRoom, int RosterLimit, PlayerSummary[] Roster,
     Guid?[] Lineup, int Wins, int Losses);
 public record ClubListItem(Guid Id, string Name, int RosterSize);
 public record NewClub(string? Name);
@@ -54,6 +58,7 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
     internal const string SummaryCols = "p.id, p.handle, p.role, p.archetype, p.age, p.ovr, p.pot_low, p.pot_high, p.wage, p.traits, p.contract_seasons";
 
     MarketRules R => rules.Value;
+    public int WageWeeks => R.WageWeeks;
 
     internal static PlayerSummary ReadSummary(NpgsqlDataReader r, int o = 0) => new(
         r.GetGuid(o), r.GetString(o + 1), r.GetString(o + 2), r.GetString(o + 3), r.GetInt16(o + 4), r.GetInt16(o + 5),
@@ -164,7 +169,9 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
 
     public async Task<ClubInfo?> CreateClub(string name)
     {
-        await using var cmd = db.CreateCommand("insert into clubs (name, balance) values (@n, @b) on conflict (name) do nothing returning id");
+        await using var cmd = db.CreateCommand(@"with c as (insert into clubs (name, balance) values (@n, @b) on conflict (name) do nothing returning id)
+            , l as (insert into club_ledger (club_id, amount, reason) select id, @b, 'Starting funds' from c)
+            select id from c");
         cmd.Parameters.AddWithValue("n", name);
         cmd.Parameters.AddWithValue("b", R.StartingBalance);
         var id = await cmd.ExecuteScalarAsync();
@@ -207,7 +214,8 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
             await using var r = await cmd.ExecuteReaderAsync();
             await r.ReadAsync(); wins = (int)r.GetInt64(0); losses = (int)r.GetInt64(1);
         }
-        return new ClubInfo(id, name, roster.Sum(p => p.Wage), balance, R.RosterLimit, roster.ToArray(),
+        var bill = roster.Sum(p => p.Wage);
+        return new ClubInfo(id, name, bill, balance, WageRoom(balance, bill), R.RosterLimit, roster.ToArray(),
             ResolveLineup(stored, roster), wins, losses);
     }
 
@@ -255,6 +263,11 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
         return new(club);
     }
 
+    /// Weekly wage a club can still add: the bank must hold WageWeeks weeks of the whole wage bill.
+    internal int WageRoom(int balance, int bill) => balance < 0 ? -bill : balance / R.WageWeeks - bill;
+
+    internal static string Coins(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
     internal static MarketResult Fail(int status, string error, string message) => new(null, error, message, status);
 
     /// Signs a free agent at their listed wage. One transaction: the club row is locked so roster/money checks
@@ -294,21 +307,19 @@ public class Market(NpgsqlDataSource db, IOptions<MarketRules> rules)
         if (owner == clubId) return Fail(409, "already_yours", $"{handle} is already on your roster.");
         if (owner is not null) return Fail(409, "taken", $"{handle} was just signed by another club.");
         if (count >= R.RosterLimit) return Fail(409, "roster_full", $"Your roster is full ({R.RosterLimit}). Release someone first.");
-        // No wage cap. The bank has to cover the whole wage bill (with this player) for the rest of the current Season.
-        int balance, splitsLeft;
-        await using (var cmd = new NpgsqlCommand(@"select c.balance,
-                coalesce((select case when s.state = 'closed' then 4 else 5 - s.week end from splits s order by s.starts_at desc, s.id desc limit 1), 4)
-            from clubs c where c.id = @c", conn, tx))
+        // No wage cap. The bank has to hold WageWeeks weeks of the wage bill with this player on it.
+        int balance;
+        await using (var cmd = new NpgsqlCommand("select balance from clubs where id = @c", conn, tx))
         {
             cmd.Parameters.AddWithValue("c", clubId);
-            await using var r = await cmd.ExecuteReaderAsync();
-            await r.ReadAsync(); balance = r.GetInt32(0); splitsLeft = r.GetInt32(1);
+            balance = Convert.ToInt32(await cmd.ExecuteScalarAsync());
         }
         if (balance < 0)
-            return Fail(409, "in_the_red", $"Your balance is {balance}. Get back above zero before signing anyone.");
-        var due = (int)Math.Ceiling((payroll + wage) * splitsLeft / 4.0);
-        if (due > balance)
-            return Fail(409, "cant_afford", $"Signing {handle} means {due} in wages for the rest of the Season; you have {balance}.");
+            return Fail(409, "in_the_red", $"Your bank is at {Coins(balance)}. Wins and Sunday's income will bring it back; you can sign again once it's above zero.");
+        var need = (payroll + wage) * R.WageWeeks;
+        if (need > balance)
+            return Fail(409, "cant_afford", $"Signing {handle} makes your wages {Coins(payroll + wage)} a week. To sign, your bank must hold " +
+                $"{R.WageWeeks} weeks of wages ({Coins(need)}); you have {Coins(balance)}. Release a player or earn {Coins(need - balance)} more.");
 
         await using (var cmd = new NpgsqlCommand(@"update players set club_id = @c, contract_seasons = @s, updated_at = now() where id = @p;
             insert into player_moves (player_id, club_id, kind, wage, seasons) values (@p, @c, 'sign', @w, @s);", conn, tx))

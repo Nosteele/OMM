@@ -25,6 +25,14 @@ public record LadderInfo(SplitInfo? Split, DateTimeOffset Now, LadderTier[] Tier
 public record SplitResult(int Season, int Week, int Tier, string TierName, int Place, int Wins, int Losses, string Move, int Coins, bool Starter);
 public record LedgerEntry(int Amount, string Reason, DateTimeOffset At);
 public record ClubHistory(SplitResult[] Splits, LedgerEntry[] Ledger);
+/// The club's money in one place, for the Bank sheet. Everything is coins; wages and income are per week.
+/// Payday is the Sunday rollover that pays income and takes wages (null while the club isn't in a league).
+/// IncomeSure: tier income, paid whatever the result. Payout: the place payout's range, 8th to 1st. WinCoins: per win.
+/// Need: the bank a club must hold to sign anyone at all (WageWeeks x the current wage bill).
+public record WageLine(Guid PlayerId, string Handle, string Role, int Wage, int ContractSeasons);
+public record ClubFinances(int Balance, int WageBill, int WageRoom, int WageWeeks, int Need, bool InLeague, bool Starter,
+    string TierName, DateTimeOffset? Payday, int IncomeSure, int PayoutLow, int PayoutHigh, int WinCoins, int WinsLeft,
+    WageLine[] Wages, LedgerEntry[] Ledger);
 
 /// The league ladder: the weekly draw, kickoffs simmed on the server, playoffs, Sunday-night rollover with
 /// promotion, relegation and money, and the Season break (aging, contracts, retirements).
@@ -564,13 +572,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
                 await Pay(Ladder.TierIncome[tier], $"{Ladder.TierName(tier)} tier income");
                 if (move == "up") await Pay(Ladder.ChampionPayout[newTier] / 4, $"Promotion bonus to {Ladder.TierName(newTier)}");
                 if (move == "down") await Pay(Ladder.TierIncome[tier] / 2, "Relegation parachute");
-                int payroll;
-                await using (var cmd = new NpgsqlCommand("select coalesce(sum(wage), 0) from players where club_id = @c", conn, tx))
-                {
-                    cmd.Parameters.AddWithValue("c", club);
-                    payroll = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-                }
-                await Pay(-(payroll / Ladder.SplitsPerSeason), "Wages");
+                await PayWages(conn, tx, club, split.Id, Pay);
 
                 await using (var cmd = new NpgsqlCommand(@"
                     insert into club_ladder (club_id, tier, shield, last_place) values (@c, @t, @sh, @p)
@@ -626,6 +628,19 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         return order.ToArray();
     }
 
+    /// The week's wages: every player on the roster at the rollover, their full weekly wage.
+    static async Task PayWages(NpgsqlConnection conn, NpgsqlTransaction tx, Guid club, int split, Func<int, string, Task> pay)
+    {
+        int bill, n;
+        await using (var cmd = new NpgsqlCommand("select coalesce(sum(wage), 0), count(*) from players where club_id = @c", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("c", club);
+            await using var r = await cmd.ExecuteReaderAsync();
+            await r.ReadAsync(); bill = Convert.ToInt32(r.GetInt64(0)); n = (int)r.GetInt64(1);
+        }
+        await pay(-bill, $"Wages, {n} player{(n == 1 ? "" : "s")}");
+    }
+
     static string Ordinal(int n) => n switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => $"{n}th" };
 
     /// One game year passes: players age and grow or decline, contracts tick down (expired players become free agents),
@@ -668,7 +683,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
             , m as (insert into player_moves (player_id, club_id, kind, wage, seasons) select id, club_id, 'expire', wage, 0 from e)
             update players p set club_id = null, contract_seasons = 0 from e where e.id = p.id;
 
-            update players set wage = (floor(200 * exp((ovr - 50) / 10.0) / 10) * 10)::int where club_id is null and not retired;";
+            update players set wage = greatest(5, (floor(50 * exp((ovr - 50) / 10.0) / 5) * 5)::int) where club_id is null and not retired;";
         await using var cmd = new NpgsqlCommand(sql, conn, tx);
         await cmd.ExecuteNonQueryAsync();
     }
@@ -782,13 +797,7 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         async Task Pay(int amount, string reason) { await Credit(conn, tx, id, split.Id, amount, reason); coins += amount; }
         await Pay(Ladder.Payout(tier, place), $"Starter League payout, {Ordinal(place)}");
         await Pay(Ladder.TierIncome[tier], "Starter League income");
-        int payroll;
-        await using (var cmd = new NpgsqlCommand("select coalesce(sum(wage), 0) from players where club_id = @c", conn, tx))
-        {
-            cmd.Parameters.AddWithValue("c", id);
-            payroll = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-        }
-        await Pay(-(payroll / Ladder.SplitsPerSeason), "Wages");
+        await PayWages(conn, tx, id, split.Id, Pay);
         await using (var cmd = new NpgsqlCommand(@"
             insert into club_ladder (club_id, tier, shield, last_place) values (@c, @t, false, null)
             on conflict (club_id) do update set tier = excluded.tier, shield = false, last_place = null, updated_at = now();
@@ -1111,6 +1120,23 @@ public class LeagueService(NpgsqlDataSource db, SimRunner sim, Market market, Le
         return new(split, true, view.Starter ? "Your Starter League: you and 7 CPU clubs. After it ends you join the next weekly draw." : null,
             view.Tier, view.TierName, view, view.Starter || seen == split.Id, mine,
             mine?.KickoffAt - TimeSpan.FromMinutes(O.LockMinutes), balance, plan, draft, view.Starter, split.EndsAt);
+    }
+
+    public async Task<ClubFinances?> Finances(Guid clubId)
+    {
+        if (await market.Club(clubId) is not { } club) return null;
+        var lg = (await ForClub(clubId))!;
+        var tier = lg.InLeague ? lg.Tier : Ladder.Bottom;
+        var open = lg.InLeague && lg.Split is { State: not "closed" };
+        var winsLeft = !open ? 0 : lg.League!.Fixtures.Count(f => f.Stage == "regular" && f.Status == "scheduled"
+            && (f.Home.ClubId == clubId || f.Away.ClubId == clubId));
+        var history = await History(clubId);
+        var weeks = market.WageWeeks;
+        return new(club.Balance, club.WageBill, club.WageRoom, weeks, club.WageBill * weeks, lg.InLeague, lg.Starter,
+            lg.Starter ? "Starter League" : Ladder.TierName(tier), open ? lg.Split!.EndsAt : null,
+            Ladder.TierIncome[tier], Ladder.Payout(tier, 8), Ladder.Payout(tier, 1), Ladder.WinCoins[tier], winsLeft,
+            club.Roster.OrderByDescending(p => p.Wage).Select(p => new WageLine(p.Id, p.Handle, p.Role, p.Wage, p.ContractSeasons)).ToArray(),
+            history.Ledger);
     }
 
     public async Task<ClubHistory> History(Guid clubId)

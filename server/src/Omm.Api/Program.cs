@@ -127,6 +127,10 @@ api.MapPost("/clubs/{id:guid}/league/reveal", async (Guid id, LeagueService l) =
 
 api.MapGet("/clubs/{id:guid}/history", async (Guid id, LeagueService l) => Results.Ok(await l.History(id)));
 
+// The Bank sheet: balance, weekly wage bill and wage room, what Sunday pays, wages by player and recent coins.
+api.MapGet("/clubs/{id:guid}/finances", async (Guid id, LeagueService l) =>
+    await l.Finances(id) is { } f ? Results.Ok(f) : Results.NotFound());
+
 api.MapPut("/clubs/{id:guid}/game-plan", async (Guid id, GamePlan body, LeagueService l) =>
 {
     if (body is null || !body.Valid)

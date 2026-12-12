@@ -27,7 +27,7 @@ public class PlayerStatsTests(ApiFactory f) : IClassFixture<ApiFactory>
         foreach (var role in Roles)
         {
             var page = (await http.GetFromJsonAsync<Page<PlayerSummary>>(
-                $"/api/free-agents?role={role}&maxWage=500&sort=wage&dir=desc&limit=1&offset={offset}", Json))!;
+                $"/api/free-agents?role={role}&maxWage=125&sort=wage&dir=desc&limit=1&offset={offset}", Json))!;
             var res = await http.PostAsJsonAsync($"/api/clubs/{club.Id}/signings", new { playerId = page.Items[0].Id, seasons = 1 });
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
             club = (await res.Content.ReadFromJsonAsync<ClubInfo>(Json))!;

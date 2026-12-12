@@ -31,6 +31,14 @@ Without Docker: create a database `omm`, then
 `psql -d omm -f ../tools/player-gen/schema.sql -f ../tools/player-gen/seed.sql` (the API applies `db/*.sql` itself),
 and set `ConnectionStrings__Omm` if your login differs from `appsettings.json`.
 
+## Money
+
+Wages are coins **per week**. Every Sunday rollover pays tier income and a payout for the club's final place, and takes
+each rostered player's weekly wage; wins pay coins as soon as they're played. There's no wage cap: to sign someone the
+bank must hold `Market:WageWeeks` (4) weeks of the wage bill with them on it, so a club's **wage room** is
+`balance / 4 - wageBill` a week. Releasing costs nothing. A bank below zero blocks signings until it recovers. Tap
+**Bank** in the header for the whole picture. (`db/007_weekly_wages.sql` converted the old per-Season wages to weekly.)
+
 ## Champion guide
 
 The **Champions** tab lists every champion; tap one for its ability (cooldown, numbers, and when the match AI casts it),
@@ -58,7 +66,7 @@ API: `cd tests/ui && npm install && npx playwright install chromium webkit && np
 The compose file creates `omm_test` as a copy of the seeded database. Tests sign and release real rows,
 so never point them at a database you care about. They cover: hidden values never leave the API, filters
 and sorting, sign/release round trip, four clubs racing for one player (exactly one wins), roster limit,
-affordability (no wage cap), bad input, the ladder rules (pyramid, round robin, pot draw, tie-breaks, DST-safe kickoffs)
+affordability (no wage cap: the bank must hold 4 weeks of wages) and the wage room, bad input, the ladder rules (pyramid, round robin, pot draw, tie-breaks, DST-safe kickoffs)
 and one full ladder run: draw, lineup lock, 7 rounds simmed on the server, playoffs, rollover with promotion and
 relegation, Starter Leagues (full week and cut short) and graduation into the bottom tier, the tutorial steps, the Season break, and player profiles (lines from friendlies and league games, totals, team history, and the backfill of older league games). The test classes run one at a time; the ladder run takes about a minute.
 
@@ -70,9 +78,10 @@ relegation, Starter Leagues (full week and cut short) and graduation into the bo
 | GET | `/api/players/{id}` | Public card: stats, traits, champion pool, contract, history |
 | GET | `/api/players/{id}/career?scope=` | Player profile from recorded matches (`scope=all\|league\|friendly`): totals, by Season, per champion, team history (contracts and CPU spells, each with its games) and the last 20 games |
 | GET | `/api/champions?role=` | Champion ids present in the pool |
-| GET | `/api/rules` | Roster limit, starting balance, max contract length |
+| GET | `/api/rules` | Roster limit, starting balance, max contract length, `wageWeeks` (weeks of wages the bank must hold to sign) |
 | GET/POST | `/api/clubs` | List / create (`{name}`) |
-| GET | `/api/clubs/{id}` | Roster, payroll (Season wages), balance. Marks the manager as seen (dormancy) |
+| GET | `/api/clubs/{id}` | Roster, `balance`, `wageBill` (coins per week), `wageRoom` (weekly wage it can still add). Marks the manager as seen (dormancy) |
+| GET | `/api/clubs/{id}/finances` | The Bank sheet: balance, wage bill and room, next payday with tier income, place payout range and win coins, wages by player, recent coins |
 | POST | `/api/clubs/{id}/signings` | `{playerId, seasons}` → 409 `taken`, `roster_full`, `cant_afford`, `in_the_red`, `already_yours`, `retired` |
 | POST | `/api/clubs/{id}/releases` | `{playerId}` → back to free agency |
 | PUT | `/api/clubs/{id}/lineup` | `{playerIds}`: at most one per role; unlisted roles use the best OVR. Club responses carry `lineup` (Top→Support), `wins`, `losses` |
