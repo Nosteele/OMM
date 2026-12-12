@@ -4,7 +4,7 @@
   "description": "Browser tests for the OMM test app. Start the API first (start-omm.command / .bat), then: npm install && npm test. The replay tests need no API: npm run test:replay",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-concurrency=1 onboarding.test.mjs replay.test.mjs player-profile.test.mjs champion-guide.test.mjs",
+    "test": "node --test --test-concurrency=1 onboarding.test.mjs replay.test.mjs player-profile.test.mjs champion-guide.test.mjs tabs.test.mjs",
     "test:replay": "node --test replay.test.mjs"
   },
   "devDependencies": {
