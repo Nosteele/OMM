@@ -139,21 +139,47 @@ const BUILDS = {
 const ITEM_SLOTS = 6;
 
 // ---------------- Map ----------------
-const MAP = 1000;
-const BASE = [{ x: 95, y: 905 }, { x: 905, y: 95 }];
+// A 1600 x 1600 three-lane map: Tide's base bottom-left, Ember's top-right, the river on the x = y diagonal.
+// Terrain is mirrored across the river ((x, y) -> (y, x)), so both sides get the same walls. Walls are capsules
+// (a segment with a radius); they block movement, and champions path around them (see Nav below). One jungle
+// quadrant is authored by hand and reflected into the other three, so every lane edge, chokepoint and pit approach
+// has a twin on the other side and on the other half of the same side.
+const MAP = 1600;
+const BASE = [{ x: 170, y: 1430 }, { x: 1430, y: 170 }];
 const LANES = {
-  top: [BASE[0], { x: 95, y: 95 }, BASE[1]],
+  top: [BASE[0], { x: 170, y: 330 }, { x: 330, y: 170 }, BASE[1]],
   mid: [BASE[0], BASE[1]],
-  bot: [BASE[0], { x: 905, y: 905 }, BASE[1]],
+  bot: [BASE[0], { x: 1270, y: 1430 }, { x: 1430, y: 1270 }, BASE[1]],
 };
 const LANE_NAMES = ['top', 'mid', 'bot'];
 const PITS = {
-  warden: { x: 690, y: 690, name: 'Warden' },
-  colossus: { x: 310, y: 310, name: 'Colossus' },
+  warden: { x: 1110, y: 1110, name: 'Warden' },
+  colossus: { x: 490, y: 490, name: 'Colossus' },
 };
+// Tide's top-side jungle quadrant (between the top lane, mid and the river). [x1, y1, x2, y2, radius]
+const JUNGLE_WALLS = [
+  [310, 1010, 310, 860, 30],    // top lane edge, base end
+  [310, 730, 310, 520, 30],     // top lane edge, river end (gaps on both sides lead into the jungle)
+  [470, 950, 570, 850, 30],     // mid lane edge
+  [420, 735, 500, 655, 32],     // jungle core: splits the camp clearing from the river path
+  [575, 765, 575, 765, 26],     // rock between the core and mid: a one-champion chokepoint
+];
+const RIVER_ROCKS = [
+  [380, 380, 0, 0, 38], [600, 600, 0, 0, 38],          // the Colossus pit, open toward both jungles
+];
+// The base rampart: walls between the three lane gates (this one and its twin across the base diagonal).
+const BASE_WALLS = [[260, 1152, 302, 1170, 26]];
+const reflR = w => [MAP - w[1], MAP - w[0], MAP - w[3], MAP - w[2], w[4]]; // across Tide's base diagonal (top <-> bot side)
+const reflM = w => [w[1], w[0], w[3], w[2], w[4]];                         // across the river (Tide <-> Ember)
+const WALLS = (() => {
+  const blue = [...JUNGLE_WALLS, ...BASE_WALLS].flatMap(w => [w, reflR(w)]), out = [];
+  for (const w of blue) out.push(w, reflM(w));
+  for (const w of RIVER_ROCKS) { const p = w[2] || w[3] ? w : [w[0], w[1], w[0], w[1], w[4]]; out.push(p, reflR(p)); }
+  return out.map(w => ({ ax: w[0], ay: w[1], bx: w[2], by: w[3], r: w[4] }));
+})();
 const CAMPS = [
-  [{ x: 260, y: 600 }, { x: 400, y: 760 }],
-  [{ x: 740, y: 400 }, { x: 600, y: 240 }],
+  [{ x: 420, y: 880 }, { x: 720, y: 1180 }],
+  [{ x: 880, y: 420 }, { x: 1180, y: 720 }],
 ];
 
 // Distance with plain IEEE arithmetic (exact in every JS engine). The built-in hypot is allowed to round differently in
@@ -184,16 +210,124 @@ function laneParam(lane, x, y) {
   }
   return bs;
 }
+// A distance along a lane (map units) as a fraction of that lane.
+const laneFrac = (lane, d) => d / LANE_LEN[lane];
 const dist = (a, b) => hyp(a.x - b.x, a.y - b.y);
 
+// ---------------- Nav: walls and pathing ----------------
+// Units are kept CLEAR map units away from every wall's surface and inside the map's border. Movement goes straight
+// when the way is open; otherwise it heads for the next node of a small waypoint graph built around the walls
+// (corners of every wall, points along each lane, camps, pits, bases), with shortest routes worked out once.
+// Everything here is plain arithmetic on fixed data, so the server and every browser path identically.
+const CLEAR = 12, EDGE = 80;
+function segPt(ax, ay, bx, by, px, py) {
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+  let f = L2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / L2 : 0; f = f < 0 ? 0 : f > 1 ? 1 : f;
+  return hyp(ax + dx * f - px, ay + dy * f - py);
+}
+// Shortest distance between segments a-b and c-d.
+function segSeg(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d1x = bx - ax, d1y = by - ay, d2x = dx - cx, d2y = dy - cy;
+  const den = d1x * d2y - d1y * d2x;
+  if (den !== 0) {
+    const t = ((cx - ax) * d2y - (cy - ay) * d2x) / den, u = ((cx - ax) * d1y - (cy - ay) * d1x) / den;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
+  }
+  return Math.min(segPt(cx, cy, dx, dy, ax, ay), segPt(cx, cy, dx, dy, bx, by), segPt(ax, ay, bx, by, cx, cy), segPt(ax, ay, bx, by, dx, dy));
+}
+const inBounds = (x, y) => x >= EDGE + CLEAR && y >= EDGE + CLEAR && x <= MAP - EDGE - CLEAR && y <= MAP - EDGE - CLEAR;
+// The wall a point is stuck in (closer than CLEAR to it), or null.
+function wallAt(x, y, pad) {
+  for (const w of WALLS) if (segPt(w.ax, w.ay, w.bx, w.by, x, y) < w.r + CLEAR + (pad || 0)) return w;
+  return null;
+}
+const walkable = (x, y) => inBounds(x, y) && !wallAt(x, y);
+// Can a unit walk straight from a to b?
+function clearLine(ax, ay, bx, by) {
+  for (const w of WALLS) if (segSeg(ax, ay, bx, by, w.ax, w.ay, w.bx, w.by) < w.r + CLEAR) return false;
+  return true;
+}
+// Push a point out of any wall it is inside and back inside the border.
+function unstick(u) {
+  for (let k = 0; k < 3; k++) {
+    const w = wallAt(u.x, u.y); if (!w) break;
+    const dx = w.bx - w.ax, dy = w.by - w.ay, L2 = dx * dx + dy * dy;
+    let f = L2 > 0 ? ((u.x - w.ax) * dx + (u.y - w.ay) * dy) / L2 : 0; f = f < 0 ? 0 : f > 1 ? 1 : f;
+    const cx = w.ax + dx * f, cy = w.ay + dy * f; let nx = u.x - cx, ny = u.y - cy, d = hyp(nx, ny);
+    if (d < 1e-6) { nx = -dy; ny = dx; d = hyp(nx, ny) || 1; if (!L2) { nx = 1; ny = 0; d = 1; } }
+    const R = w.r + CLEAR + 0.5;
+    u.x = cx + nx / d * R; u.y = cy + ny / d * R;
+  }
+  const lo = EDGE + CLEAR, hi = MAP - EDGE - CLEAR;
+  if (u.x < lo) u.x = lo; else if (u.x > hi) u.x = hi;
+  if (u.y < lo) u.y = lo; else if (u.y > hi) u.y = hi;
+}
+const NAV = (() => {
+  const pts = [], add = (x, y) => { x = Math.round(x); y = Math.round(y); if (walkable(x, y) && !wallAt(x, y, 4) && !pts.some(p => Math.abs(p.x - x) < 24 && Math.abs(p.y - y) < 24)) pts.push({ x, y }); };
+  // Around each wall: beyond both ends and to both sides of each end and the middle.
+  for (const w of WALLS) {
+    const dx = w.bx - w.ax, dy = w.by - w.ay, L = hyp(dx, dy), ux = L ? dx / L : 1, uy = L ? dy / L : 0, nx = -uy, ny = ux, R = w.r + CLEAR + 22;
+    for (const [px, py, s] of [[w.ax, w.ay, -1], [w.bx, w.by, 1]]) {
+      add(px + ux * R * s, py + uy * R * s);
+      add(px + (ux * s + nx) * R * 0.75, py + (uy * s + ny) * R * 0.75);
+      add(px + (ux * s - nx) * R * 0.75, py + (uy * s - ny) * R * 0.75);
+    }
+    if (L > 120) { add((w.ax + w.bx) / 2 + nx * R, (w.ay + w.by) / 2 + ny * R); add((w.ax + w.bx) / 2 - nx * R, (w.ay + w.by) / 2 - ny * R); }
+  }
+  for (const l of LANE_NAMES) for (let s = 0; s <= 1.0001; s += 0.05) { const p = lanePoint(l, s); add(p.x, p.y); }
+  for (const c of [...CAMPS.flat(), ...Object.values(PITS), ...BASE]) add(c.x, c.y);
+  const n = pts.length, D = new Float64Array(n * n), NX = new Int16Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    D[i * n + j] = i === j ? 0 : clearLine(pts[i].x, pts[i].y, pts[j].x, pts[j].y) ? dist(pts[i], pts[j]) : Infinity;
+    NX[i * n + j] = D[i * n + j] < Infinity ? j : -1;
+  }
+  for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
+    const ik = D[i * n + k]; if (ik === Infinity) continue;
+    for (let j = 0; j < n; j++) { const v = ik + D[k * n + j]; if (v < D[i * n + j]) { D[i * n + j] = v; NX[i * n + j] = NX[i * n + k]; } }
+  }
+  return { pts, n, D, NX, vis: new Map() };
+})();
+// Nodes in sight of a 20-unit cell (seen from its centre, or the nearest open spot to it), cached per cell.
+const NAV_CELL = 20, NAV_SEE = 650;
+function navVisible(x, y) {
+  const cx = Math.floor(x / NAV_CELL), cy = Math.floor(y / NAV_CELL), key = cy * 1000 + cx;
+  let v = NAV.vis.get(key); if (v) return v;
+  let px = (cx + 0.5) * NAV_CELL, py = (cy + 0.5) * NAV_CELL;
+  if (!walkable(px, py)) {
+    const p = { x: px, y: py }; unstick(p); px = p.x; py = p.y;
+  }
+  v = [];
+  for (let i = 0; i < NAV.n; i++) { const q = NAV.pts[i]; if (hyp(q.x - px, q.y - py) < NAV_SEE && clearLine(px, py, q.x, q.y)) v.push(i); }
+  NAV.vis.set(key, v); return v;
+}
+// Where to walk next to get from (x, y) to (tx, ty).
+function navNext(x, y, tx, ty) {
+  if (clearLine(x, y, tx, ty)) return null;
+  const A = navVisible(x, y), B = navVisible(tx, ty), n = NAV.n, D = NAV.D, cand = [];
+  for (const a of A) {
+    const pa = NAV.pts[a], da = hyp(pa.x - x, pa.y - y);
+    let best = Infinity;
+    for (const b of B) { const pb = NAV.pts[b], v = D[a * n + b] + hyp(pb.x - tx, pb.y - ty); if (v < best) best = v; }
+    if (best < Infinity) cand.push({ a, c: da + best });
+  }
+  cand.sort((p, q) => p.c - q.c || p.a - q.a);
+  for (let i = 0; i < cand.length && i < 6; i++) {
+    const p = NAV.pts[cand[i].a];
+    if (hyp(p.x - x, p.y - y) < 6) continue; // standing on it: the next node is in the list too
+    if (clearLine(x, y, p.x, p.y)) return p;
+  }
+  return cand.length ? NAV.pts[cand[0].a] : null;
+}
+
 function landmark(x, y) {
-  if (dist({ x, y }, PITS.warden) < 130) return 'the Warden pit';
-  if (dist({ x, y }, PITS.colossus) < 130) return 'the Colossus pit';
-  if (dist({ x, y }, BASE[0]) < 200) return 'the Tide base';
-  if (dist({ x, y }, BASE[1]) < 200) return 'the Ember base';
+  if (dist({ x, y }, PITS.warden) < 180) return 'the Warden pit';
+  if (dist({ x, y }, PITS.colossus) < 180) return 'the Colossus pit';
+  if (dist({ x, y }, BASE[0]) < 300) return 'the Tide base';
+  if (dist({ x, y }, BASE[1]) < 300) return 'the Ember base';
   let bl = null, bd = 1e9;
   for (const l of LANE_NAMES) { const s = laneParam(l, x, y), p = lanePoint(l, s), d = dist(p, { x, y }); if (d < bd) { bd = d; bl = l; } }
-  if (bd < 90) return bl + ' lane';
+  if (bd < 110) return bl + ' lane';
+  if (Math.abs(x - y) < 90) return 'the river';
   return 'the jungle';
 }
 
@@ -399,6 +533,8 @@ const TACTIC_DMG = { safe: 0.97, balanced: 1, aggressive: 1.06 };
 const PASSIVE_GOLD = 2, SUPPORT_GOLD = 2.2, LANE_PHASE = 75;
 const RETREAT_THR = { safe: 0.32, balanced: 0.27, aggressive: 0.24 };
 const XP_FOR = L => 40 * (L - 1) * L;
+// Movement speed multiplier for the bigger map: lanes are 1.6x longer than on the first map, walking is 1.4x faster.
+const PACE = 1.4;
 
 function createMatch(opts) {
   // opts: { seed, teams: [{name, roster, picks, tactic:{aggr, focus}}, ...] }
@@ -418,10 +554,10 @@ function createMatch(opts) {
     for (const lane of LANE_NAMES) {
       [[0.17, 2], [0.36, 1]].forEach(([s, tier]) => {
         const p = lanePoint(lane, t === 0 ? s : 1 - s);
-        S.units.push({ uid: S.uid++, kind: 'tower', team: t, lane, tier, x: p.x, y: p.y, hp: tier === 1 ? 900 : 1050, maxHp: tier === 1 ? 900 : 1050, dmg: 155, range: 150, atkCd: 0, r: 16, alive: true, aggro: null, aggroUntil: 0 });
+        S.units.push({ uid: S.uid++, kind: 'tower', team: t, lane, tier, x: p.x, y: p.y, hp: tier === 1 ? 1080 : 1260, maxHp: tier === 1 ? 1080 : 1260, dmg: 155, range: 150, atkCd: 0, r: 16, alive: true, aggro: null, aggroUntil: 0 });
       });
     }
-    S.units.push({ uid: S.uid++, kind: 'core', team: t, x: BASE[t].x + (t ? -35 : 35), y: BASE[t].y + (t ? 35 : -35), hp: 1600, maxHp: 1600, dmg: 220, range: 170, atkCd: 0, r: 24, alive: true });
+    S.units.push({ uid: S.uid++, kind: 'core', team: t, x: BASE[t].x + (t ? -56 : 56), y: BASE[t].y + (t ? 56 : -56), hp: 1600, maxHp: 1600, dmg: 220, range: 170, atkCd: 0, r: 24, alive: true });
   }
   // Champions
   for (let t = 0; t < 2; t++) {
@@ -436,7 +572,7 @@ function createMatch(opts) {
       const mult = (0.85 + mv / 400) * (onRole ? 1 : 0.9) * form;
       const lane = pl.role === 'Top' ? 'top' : pl.role === 'Mid' ? 'mid' : pl.role === 'Jungle' ? null : 'bot';
       const u = { uid: S.uid++, kind: 'champ', team: t, def, player: pl, role: pl.role, lane, onRole, mastered, mult,
-        x: BASE[t].x, y: BASE[t].y, px: BASE[t].x, py: BASE[t].y, r: 11,
+        x: BASE[t].x, y: BASE[t].y, px: BASE[t].x, py: BASE[t].y, r: 11, nav: null,
         level: 1, xp: 0, gold: START_GOLD, purse: START_GOLD, items: [], ist: {}, buildIdx: 0, recallT: 0, recalls: 0, csGold: 0, hp: 1, maxHp: 1, shield: 0, atkCd: 0, abCd: 3 + rng() * 3, stunT: 0, rootT: 0, rapidT: 0, tauntT: 0, tauntBy: null,
         alive: true, respawnAt: 0, kills: 0, deaths: 0, assists: 0, dmgDealt: 0, dmgTaken: 0, healed: 0, cs: 0, streak: 0,
         retreating: false, hitBy: {}, noise: (rng() - 0.5) * 0.2 * (1.2 - st.CON / 100), splitter: false, lastAbility: -99,
@@ -466,7 +602,7 @@ function refreshStats(S, u) {
   const I = u.ist;
   u.maxHp = (b.hp + b.hpG * (L - 1) + (I.hp || 0)) * u.mult;
   u.dmg = (b.dmg * early + b.dmgG * (L - 1) + (I.dmg || 0) * sc) * u.mult * ward * u.mec;
-  u.range = b.range; u.as = b.as * (1 + (I.as || 0)); u.ms = b.ms + (I.ms || 0); u.armor = b.armor + (L - 1) * 2 + (I.armor || 0);
+  u.range = b.range; u.as = b.as * (1 + (I.as || 0)); u.ms = (b.ms + (I.ms || 0)) * PACE; u.armor = b.armor + (L - 1) * 2 + (I.armor || 0);
   u.abPower = (1 + 0.09 * (L - 1) + (I.ap || 0) * sc) * u.mult * ward * u.mec;
   u.ls = I.ls || 0;
   u.hp = ratio * u.maxHp;
@@ -563,11 +699,11 @@ function spawnWave(S) {
     const siege = S.teams[t].siegeUntil > S.time ? 1.5 : 1;
     for (const lane of LANE_NAMES) {
       for (let i = 0; i < 4; i++) {
-        const p = teamPos(t, lane, 0.06 - i * 0.012);
+        const p = teamPos(t, lane, laneFrac(lane, 150 - i * 22));
         const ranged = i >= 2;
         S.units.push({ uid: S.uid++, kind: 'minion', team: t, lane, x: p.x, y: p.y, px: p.x, py: p.y, r: 5,
           hp: (ranged ? 170 : 240) * scale * siege, maxHp: (ranged ? 170 : 240) * scale * siege, dmg: (ranged ? 34 : 30) * scale * siege,
-          range: ranged ? 120 : 34, as: 0.8, ms: 92, atkCd: 0, alive: true, armor: 0, hitBy: {}, ranged });
+          range: ranged ? 120 : 34, as: 0.8, ms: 92 * PACE, atkCd: 0, alive: true, armor: 0, hitBy: {}, ranged, nav: null });
       }
     }
   }
@@ -728,10 +864,10 @@ function teamThink(S, t) {
     const m = S.mons[call.obj];
     if (m.alive && mine.length >= 2) {
       T.mode = 'objective'; T.target = m; T.objCommit = null;
-      // Gather phase: wait at the staging spot until the healthy ones are together (or 15s), then go in as one.
+      // Gather phase: wait at the staging spot until the healthy ones are together (or 20s), then go in as one.
       if (call.phase === 'gather') {
         const st = callStage(S, t, m), able = mine.filter(c => !c.retreating && c.recallT <= 0);
-        if (time - call.at >= 15 || (able.length >= 2 && able.filter(c => dist(c, st) < 150).length >= Math.min(4, able.length))) {
+        if (time - call.at >= 20 || (able.length >= 2 && able.filter(c => dist(c, st) < 150).length >= Math.min(4, able.length))) {
           call.phase = 'go'; log(S, 'call', `${T.name} are grouped: going in on the ${m.name}`, { team: t, call: 'go' });
         }
       }
@@ -791,7 +927,7 @@ function teamThink(S, t) {
     T.pushLane = best;
   }
   T.mode = 'group';
-  T.target = teamPos(t, T.pushLane, Math.min(0.97, laneFront(S, t, T.pushLane)));
+  T.target = teamPos(t, T.pushLane, Math.min(1 - laneFrac(T.pushLane, 50), laneFront(S, t, T.pushLane)));
 }
 function laneHasTarget(S, et, lane) { return S.units.some(u => u.kind === 'tower' && u.alive && u.team === et && u.lane === lane) || true; }
 function avgLevel(cs) { return cs.length ? cs.reduce((a, c) => a + c.level, 0) / cs.length : 0; }
@@ -961,7 +1097,7 @@ function destination(S, u) {
   if (T.mode === 'group' && T.target) {
     if (u.splitter) {
       const side = T.pushLane === 'top' ? 'bot' : 'top';
-      return teamPos(u.team, side, Math.min(0.97, laneFront(S, u.team, side) - 0.02));
+      return teamPos(u.team, side, Math.min(1 - laneFrac(side, 50), laneFront(S, u.team, side) - laneFrac(side, 32)));
     }
     const back = (u.def.cls === 'Marksman' || u.def.cls === 'Mage') ? 30 : 0;
     const d = dist(T.target, BASE[u.team]) || 1;
@@ -983,20 +1119,31 @@ function destination(S, u) {
       if (S.time > T.gankUntil) { T.gankLane = null; T.gankAt = S.time + 16 + S.rng() * 8; }
       else return teamPos(u.team, T.gankLane, laneFront(S, u.team, T.gankLane));
     }
-    const camps = CAMPS[u.team]; const c = camps[Math.floor(S.time / 9) % camps.length];
+    const camps = CAMPS[u.team]; const c = camps[Math.floor(S.time / 12) % camps.length];
     return c;
   }
   const f = laneFront(S, u.team, u.lane);
-  const off = (u.def.cls === 'Marksman' || u.def.cls === 'Mage' || u.def.cls === 'Support') ? 0.055 : 0.025;
-  return teamPos(u.team, u.lane, Math.max(0.05, f - off));
+  const off = (u.def.cls === 'Marksman' || u.def.cls === 'Mage' || u.def.cls === 'Support') ? 90 : 40;
+  return teamPos(u.team, u.lane, Math.max(laneFrac(u.lane, 150), f - laneFrac(u.lane, off)));
 }
 
+// Walk toward (x, y) around the walls: straight when the way is clear, otherwise via the nav graph. The route is
+// kept for a few ticks while the goal stays put, so pathing costs little. A step into a wall slides along it.
 function moveTo(S, u, x, y) {
   if (u.rootT > 0 || u.stunT > 0) return;
-  const dx = x - u.x, dy = y - u.y, d = hyp(dx, dy);
+  if (!walkable(x, y)) { const p = { x, y }; unstick(p); x = p.x; y = p.y; }
+  let tx = x, ty = y, nv = u.nav;
+  if (nv && S.tick - nv.tick < 5 && hyp(nv.gx - x, nv.gy - y) < 24 && (!nv.p || hyp(nv.p.x - u.x, nv.p.y - u.y) > 8)) { if (nv.p) { tx = nv.p.x; ty = nv.p.y; } }
+  else {
+    const p = navNext(u.x, u.y, x, y);
+    u.nav = { gx: x, gy: y, p, tick: S.tick };
+    if (p) { tx = p.x; ty = p.y; }
+  }
+  const dx = tx - u.x, dy = ty - u.y, d = hyp(dx, dy);
   if (d < 2) return;
   const step = Math.min(d, u.ms * DT);
   u.x += dx / d * step; u.y += dy / d * step;
+  if (!walkable(u.x, u.y)) unstick(u);
 }
 
 function attackOrApproach(S, u, tgt) {
@@ -1156,7 +1303,7 @@ function minionThink(S, m) {
   // walk the lane
   const s = teamParam(m.team, m.lane, m.x, m.y);
   // if a blocking enemy tower (not vulnerable) — inner towers protected: just walk; they'll stop on aggro
-  const p = teamPos(m.team, m.lane, Math.min(1, s + 0.05));
+  const p = teamPos(m.team, m.lane, Math.min(1, s + laneFrac(m.lane, 80)));
   moveTo(S, m, p.x, p.y);
 }
 
@@ -1240,6 +1387,8 @@ function step(S) {
     const a = cs[i], b = cs[j], dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy);
     if (d > 0 && d < 16) { const k = (16 - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
   }
+  // Nobody ends a tick inside a wall (dashes and the separation push can put them there).
+  for (const u of S.units) if (u.alive && (u.kind === 'champ' || u.kind === 'minion') && !walkable(u.x, u.y)) unstick(u);
   // clean up
   if (S.tick % 20 === 0) S.units = S.units.filter(u => u.alive || u.kind !== 'minion');
   S.fx = S.fx.filter(f => S.time - f.t < (f.k === 'cast' ? 1.6 : 0.8));
@@ -1256,9 +1405,9 @@ function step(S) {
 
 // The one coaching call: "Take the objective". The team drops what it is doing (no farming, sieging or shopping),
 // gathers at the Colossus (or the Warden if the Colossus is down), starts on it together and fights anyone who
-// contests. It lasts until the monster dies or CALL_T runs out, or ends early if fewer than two are left standing.
+// contests. It lasts until the monster dies or CALL_T (55s) runs out, or ends early if fewer than two are left standing.
 // Returns false (and spends nothing) when it can't be made: no calls left, a call already running, or no monster up.
-const CALL_T = 45, CALLS = 3;
+const CALL_T = 55, CALLS = 3;
 const GATHER_SPOTS = [[0, 0], [38, 12], [-38, -12], [12, -38], [-12, 38]]; // spread round the staging spot (fixed offsets, no trig: replays stay exact)
 // Where the team gathers before going in: on its own side of the pit.
 function callStage(S, t, m) { const b = BASE[t], d = dist(m, b) || 1; return { x: m.x + (b.x - m.x) / d * 230, y: m.y + (b.y - m.y) / d * 230 }; }
@@ -1365,7 +1514,7 @@ function analyze(S, picks) {
 }
 function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 
-const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
+const OMM = { ITEMS, ITEM, BUILDS, ITEM_SLOTS, RECALL_T, STATS, STAT_NAMES, OVR_W, makeRng, ROLES, CLASSES, COUNTERS, CHAMPS, CHAMP, MAP, BASE, LANES, PITS, CAMPS, WALLS, NAV, EDGE, walkable, clearLine, navNext, TEAM_NAMES, CLUBS, HANDLES, DRAFT_ORDER,
   makeRoster, newDraft, available, aiChoice, applyDraft, bestAssignment,
   PLAN_LIMITS, emptyPlan, normalizePlan, planIsEmpty, planChoice, planOrAi, planLineup, createMatch, step, runToEnd, fingerprint, coachCall, canCall, callTarget, callStage, CALL_T, CALLS, analyze, compProfile, fmt, counters, DT, structureVulnerable };
 if (typeof module !== 'undefined' && module.exports) module.exports = OMM; else root.OMM = OMM;

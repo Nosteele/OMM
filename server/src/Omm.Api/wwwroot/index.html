@@ -208,16 +208,38 @@
   #matchFrame { display: block; width: 100%; height: calc(100dvh - 50px); border: 0; background: #10131a; }
   /* tutorial coach (pinned above the tab bar) and the welcome card */
   .coach { position: fixed; left: 50%; bottom: calc(62px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 16px); max-width: 444px;
-    z-index: 9; background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
-  .coach .steps { display: flex; gap: 4px; margin: 2px 0 8px; }
-  .coach .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--panel2); }
+    z-index: 9; background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; padding: 10px 12px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.5);
+    animation: coachUp .25s ease; }
+  @keyframes coachUp { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translateX(-50%); } }
+  .coach-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .coach .steps { display: flex; gap: 4px; flex: 1; }
+  .coach .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--panel2); transition: background .4s ease; }
   .coach .steps i.done { background: var(--good); } .coach .steps i.now { background: var(--accent); }
-  .coach h4 { margin: 0 0 4px; font-size: 15px; }
-  .coach p { margin: 0 0 10px; color: var(--dim); font-size: 13px; }
-  .coach .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .coach .link { background: none; border: 0; color: var(--dim); padding: 4px; font-size: 12px; text-decoration: underline; }
-  .coach.min { width: auto; padding: 7px 12px; cursor: pointer; left: auto; right: 12px; transform: none; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--accent); }
-  .app.coached { padding-bottom: 230px; }
+  .coach-count { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .coach-x { background: none; border: 0; color: var(--dim); padding: 2px 6px; font-size: 18px; line-height: 1; }
+  .coach-body.swap { animation: coachSwap .3s ease; }
+  @keyframes coachSwap { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+  .coach h4 { margin: 0 0 3px; font-size: 16px; }
+  .coach h4 .dots { margin-left: 6px; letter-spacing: 2px; color: var(--line); font-size: 12px; } .coach h4 .dots b { color: var(--accent); }
+  .coach p { margin: 0 0 8px; color: var(--dim); font-size: 13px; }
+  .coach details { margin: -2px 0 8px; font-size: 12px; color: var(--dim); }
+  .coach details summary { cursor: pointer; color: var(--accent); list-style: none; width: max-content; }
+  .coach details summary::-webkit-details-marker { display: none; }
+  .coach details[open] summary { margin-bottom: 4px; }
+  .coach .tpills { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 10px; }
+  .coach .tpills span { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .coach .tpills span.on { border-color: var(--good); color: var(--good); }
+  .coach .acts { display: flex; gap: 6px; align-items: center; }
+  .coach .acts .primary { flex: none; }
+  .coach .link { background: none; border: 0; color: var(--dim); padding: 6px 4px; font-size: 12px; text-decoration: underline; }
+  .coach .ask { font-size: 13px; margin: 0 0 8px; }
+  .coach.min { width: auto; padding: 7px 12px; cursor: pointer; left: auto; right: 12px; transform: none; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--accent); animation: none; }
+  body.phone .coach.min { right: calc(50% - 183px); }
+  .app.coached { padding-bottom: var(--coach-h, 230px); }
+  /* the tutorial points at the thing to tap */
+  .tut-spot { position: relative; animation: spot 1.6s ease-in-out 3; border-color: var(--accent) !important; }
+  @keyframes spot { 0%, 100% { box-shadow: 0 0 0 0 rgba(79,140,255,0); } 50% { box-shadow: 0 0 0 4px rgba(79,140,255,.45); } }
+  @media (prefers-reduced-motion: reduce) { .coach, .coach-body.swap, .tut-spot { animation: none; } .sheet { transition: none; } }
   .welcome .big { font-size: 22px; }
   .welcome ol { margin: 8px 0 12px; padding-left: 20px; color: var(--dim); font-size: 13px; }
   .welcome ol li { margin: 3px 0; }
@@ -244,8 +266,12 @@
   .dp-ans { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .dp-ans button { margin-left: auto; padding: 2px 8px; }
   .dp-toggle { gap: 8px; align-items: flex-start; font-size: 13px; padding: 4px 0 10px; }
-  .dp-pick { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
-  .dp-pick-in { width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto; background: var(--panel); border-radius: 16px 16px 0 0; padding: 14px; border-top: 1px solid var(--line); }
+  .dp-head { position: sticky; top: -16px; z-index: 2; background: var(--panel); margin: -16px -16px 8px; padding: 16px 16px 10px; border-bottom: 1px solid var(--line); }
+  .dp-tip { border-left: 3px solid var(--accent); padding: 7px 10px; background: var(--panel2); border-radius: 0 8px 8px 0; margin-bottom: 8px; font-size: 13px; }
+  .dp-pick { position: fixed; inset: 0; z-index: 25; animation: fade .15s ease; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
+  @keyframes fade { from { opacity: 0; } }
+  body.phone .dp-pick-in { max-width: 390px; }
+  .dp-pick-in { width: 100%; max-width: 460px; max-height: 80vh; overflow-y: auto; background: var(--panel); border-radius: 16px 16px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .dp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
   .dp-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; text-align: center; }
   .dp-cell .sub { font-size: 11px; }
@@ -259,6 +285,140 @@
   body.phone .app, body.phone .app.wide { max-width: 390px; box-shadow: 0 0 0 1px var(--line); }
   body.phone nav.tabbar, body.phone .sheet { max-width: 390px; }
   body.phone #matchFrame { height: min(844px, calc(100dvh - 50px)); }
+
+  /* ---------- design pass: league standing first, quieter chrome, wider desktop ---------- */
+  header { background: rgba(15,18,24,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); padding-bottom: 10px; }
+  #clubSel { font-weight: 600; }
+  #newClub { width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; display: grid; place-items: center; color: var(--dim); }
+  .club-bar { margin-top: 10px; }
+  .meter { padding: 7px 10px 8px; }
+  .meter .mrow { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .meter .val { font-variant-numeric: tabular-nums; }
+  .meter .bar { height: 3px; margin-top: 6px; }
+  .meter .msub { font-size: 11px; color: var(--dim); margin-top: 4px; }
+  .card { border-radius: 14px; padding: 14px; background: linear-gradient(180deg, #19202b, var(--panel) 70%); }
+  .card h3 { font-size: 15px; margin-bottom: 6px; }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 600; }
+  .grow1 { flex: 1; min-width: 0; }
+  .mt8 { margin-top: 8px; }
+  .warn { color: var(--warn); font-weight: 600; }
+  button.ghost { background: transparent; }
+  button.sm { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+  button.ghost.sm, #teamPlay { color: var(--accent); border-color: rgba(79,140,255,.4); }
+  #teamPlay { white-space: nowrap; flex: none; }
+  .wide-btn { width: 100%; margin-top: 12px; padding: 11px; }
+  button.link { background: none; border: 0; color: var(--accent); padding: 0; font-size: 12px; }
+  /* hero: the club's league, place, record and next match */
+  .hero { background: radial-gradient(120% 100% at 100% 0%, rgba(79,140,255,.2), transparent 60%), linear-gradient(180deg, #1b2232, var(--panel)); border-color: #2f3b52; }
+  .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .hero-title { font-size: 22px; font-weight: 800; margin: 2px 0 1px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-stats { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; gap: 6px; margin: 14px 0 10px; }
+  .hero-stats:has(> div:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+  .hero-stats > div { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px 7px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  .hero-stats b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .hero-stats span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin-top: 3px; }
+  .hero-stats .place { background: rgba(79,140,255,.15); border-color: rgba(79,140,255,.5); }
+  .hero-stats .place b { font-size: 28px; }
+  .hero-stats sup { font-size: .45em; margin-left: 1px; font-weight: 700; }
+  .hero-zone { min-height: 24px; }
+  .zone { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--panel2); color: var(--dim); border: 1px solid var(--line); }
+  .zone.good { color: var(--good); border-color: rgba(62,207,142,.4); background: rgba(62,207,142,.1); }
+  .zone.bad { color: var(--bad); border-color: rgba(255,93,93,.4); background: rgba(255,93,93,.1); }
+  .form { display: inline-flex; gap: 3px; }
+  .form i { width: 18px; height: 18px; border-radius: 5px; font: 800 10px/18px system-ui, sans-serif; text-align: center; font-style: normal; color: #0b0e13; }
+  .form i.W { background: var(--good); } .form i.L { background: var(--bad); }
+  .next { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(7,9,13,.55); border: 1px solid var(--line); }
+  .next b { font-size: 15px; }
+  .next .row { margin: 1px 0; }
+  .starter-note { margin-top: 10px; }
+  /* friendlies and results */
+  .res { grid-template-columns: 26px 1fr auto; }
+  .res .score { text-align: right; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+  .res .score b { font-size: 14px; }
+  .last-res { margin-top: 10px; gap: 8px; }
+  .last-res .wl { width: 22px; height: 22px; font-size: 12px; margin-right: 8px; flex: none; }
+  .soon-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; opacity: .6; padding: 10px 14px; }
+  .soon-row .pill { flex: none; }
+  /* tab bar */
+  nav.tabbar { background: rgba(23,28,37,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  nav.tabbar button { position: relative; }
+  nav.tabbar button.on::before { content: ''; position: absolute; top: -1px; left: 32%; right: 32%; height: 2px; border-radius: 0 0 2px 2px; background: var(--accent); }
+  /* free agents: search and sort up front, the rest folds away */
+  .filters { background: var(--bg); }
+  .fa-search { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
+  #filtersBtn.on { border-color: var(--accent); color: var(--accent); }
+  .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; margin-left: 4px; }
+  .span2 { grid-column: span 2; } .span3 { grid-column: 1 / -1; }
+  .count { padding: 8px 14px 2px; }
+  li.p { border-bottom-color: rgba(42,49,64,.65); }
+  /* league */
+  .tbl tr.me td { background: rgba(79,140,255,.13); }
+  .tbl td:first-child { padding-left: 8px; color: var(--dim); }
+  .tbl tr.me td:first-child { color: var(--text); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+  .lg-up { background: var(--accent); } .lg-down { background: var(--bad); }
+  .fx2 { display: grid; grid-template-columns: 38px 26px 1fr auto; gap: 8px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .fx2:last-child { border-bottom: 0; }
+  .fx2 .stage { color: var(--dim); font-size: 11px; font-weight: 700; letter-spacing: .03em; }
+  .fx2.is-next { background: rgba(79,140,255,.08); border-radius: 8px; box-shadow: inset 3px 0 var(--accent); padding-left: 8px; }
+  .tier { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .tier:last-child { border-bottom: 0; }
+  .tnum { width: 28px; height: 28px; border-radius: 8px; background: var(--panel2); display: grid; place-items: center; font-weight: 800; color: var(--dim); }
+  .tier.me .tnum { background: var(--accent); color: #fff; }
+  .pill.on { color: var(--accent); border-color: var(--accent); }
+  .ledger { padding: 3px 0; }
+  /* player sheet */
+  .sheet { box-shadow: 0 -10px 40px rgba(0,0,0,.5); border-top: 1px solid var(--line); }
+  .ph .ovr { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; }
+  .ph .ovr b { font-size: 26px; }
+  .pool { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .pchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); font-size: 12px; }
+  .pchip b { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .pchip.m b { color: var(--good); }
+  .offer { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .offer .seg button { background: var(--panel); }
+  .slot.empty { text-align: left; padding: 8px 4px; color: inherit; }   /* not the list-wide .empty placeholder */
+  /* Desktop: a wider two-column layout with the tabs in the header (Phone view keeps the phone layout). */
+  @media (min-width: 900px) {
+    body:not(.phone) .app:not(.wide) { max-width: 1040px; padding-bottom: 32px; }
+    body:not(.phone) .app.coached:not(.wide) { padding-bottom: 230px; }
+    body:not(.phone) #viewTitle { display: none; }
+    body:not(.phone) nav.tabbar { top: calc(12px + env(safe-area-inset-top)); bottom: auto; width: 460px; max-width: none; background: none; border: 0; padding: 0;
+      -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 6; grid-template-columns: repeat(4, auto); justify-content: center; gap: 4px; }
+    body:not(.phone) nav.tabbar button { flex-direction: row; gap: 7px; padding: 8px 12px; border-radius: 9px; font-size: 13px; min-height: 0; }
+    body:not(.phone) nav.tabbar button svg { width: 17px; height: 17px; }
+    body:not(.phone) nav.tabbar button.on { background: var(--panel2); }
+    body:not(.phone) nav.tabbar button.on::before { display: none; }
+    body:not(.phone) .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+    body:not(.phone) .cols > .card, body:not(.phone) .stack > .card { margin-bottom: 0; }
+    body:not(.phone) .stack { display: flex; flex-direction: column; gap: 14px; }
+    body:not(.phone) .cols > .span { grid-column: 1 / -1; }
+    body:not(.phone) .pad { padding: 16px 18px; }
+    body:not(.phone) #faList { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+    body:not(.phone) #faList li.empty { grid-column: 1 / -1; }
+    body:not(.phone) .filters { padding: 12px 18px 8px; }
+    body:not(.phone) .grid3 { grid-template-columns: repeat(6, 1fr); }
+    body:not(.phone) .grid3 .span3 { grid-column: span 6; }
+    body:not(.phone) .club-bar { max-width: 520px; margin-left: auto; }
+    body:not(.phone) header { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 14px; padding-left: 18px; padding-right: 18px; }
+    body:not(.phone) header .club-bar { grid-column: 1 / -1; }
+    body:not(.phone) .sheet { max-width: 520px; }
+    body:not(.phone) .coach { bottom: 16px; }   /* no bottom tab bar to sit above */
+    body:not(.phone) nav.tabbar { left: calc(max(0px, (100vw - 1040px) / 2) + 96px); transform: none; justify-content: start; }
+    body:not(.phone) .club-bar { display: flex; gap: 8px; max-width: none; margin-top: 8px; }
+    body:not(.phone) .meter { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+    body:not(.phone) .meter .bar { width: 56px; margin: 0; }
+    body:not(.phone) .meter .msub { margin: 0; }
+  }
+  @media (min-width: 1180px) {
+    body:not(.phone) header { grid-template-columns: auto 1fr auto; }
+    body:not(.phone) header > .row.spread { display: contents; }
+    body:not(.phone) header .club-bar { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
+    body:not(.phone) header .meter .msub { display: none; }
+    body:not(.phone) header .meter .bar { display: none; }
+    body:not(.phone) header .meter { gap: 8px; padding: 6px 11px; }
+  }
 </style>
 </head>
 <body>
@@ -269,45 +429,50 @@
       <h1 class="brand">OMM<span id="viewTitle">Team</span></h1>
       <div class="row">
         <select id="clubSel" aria-label="Your club"></select>
-        <button id="newClub" title="Create a test club">+ Club</button>
+        <button id="newClub" title="Create a club" aria-label="Create a club">+</button>
       </div>
     </div>
     <div class="club-bar">
-      <div class="meter"><div class="lbl">Roster</div><div class="val" id="rosterVal">–</div><div class="bar"><i id="rosterBar" style="width:0"></i></div></div>
-      <div class="meter"><div class="lbl">Balance · wages/season</div><div class="val" id="capVal">–</div><div class="bar"><i id="capBar" style="width:0"></i></div></div>
+      <div class="meter"><div class="mrow"><span class="lbl">Roster</span><span class="val" id="rosterVal">–</span></div><div class="bar"><i id="rosterBar" style="width:0"></i></div></div>
+      <div class="meter"><div class="mrow"><span class="lbl">Bank</span><span class="val" id="capVal">–</span></div><div class="bar"><i id="capBar" style="width:0"></i></div><div class="msub" id="wageVal"></div></div>
     </div>
   </header>
 
   <div id="teamView" class="view">
-    <div class="pad">
-      <div class="card" id="clubCard"></div>
-      <div class="card"><div class="row spread"><h3>Starting five</h3><span class="sub">Tap a slot to change</span></div><div id="lineupList"></div></div>
-      <div class="card"><h3>Bench</h3><div id="benchList"></div></div>
-      <div class="card"><div class="row spread"><h3>Recent matches</h3><button id="teamPlay" class="primary">Play a match</button></div><div id="teamResults"></div></div>
+    <div class="pad cols">
+      <div class="card hero span" id="clubCard"></div>
+      <div class="card" id="lineupCard"><div class="row spread"><h3>Starting five</h3><span class="sub" id="lineupNote">Tap a slot to change</span></div><div id="lineupList"></div></div>
+      <div class="stack">
+        <div class="card"><div class="row spread"><h3>Bench</h3><span class="sub" id="benchNote"></span></div><div id="benchList"></div></div>
+        <div class="card"><div class="row spread"><div><h3>Friendlies</h3><div class="sub">Practice vs CPU. Doesn't count for the league.</div></div><button id="teamPlay" class="ghost">Play vs CPU</button></div><div id="teamResults" class="mt8"></div></div>
+      </div>
     </div>
   </div>
 
   <div id="faView" class="view" hidden>
     <div class="filters">
       <div class="chips" id="roleChips"></div>
-      <input id="search" placeholder="Search name" autocomplete="off">
-      <div class="grid3">
+      <div class="fa-search">
+        <input id="search" type="search" placeholder="Search name" autocomplete="off">
         <select id="sort" aria-label="Sort">
-          <option value="ovr">Sort: OVR</option>
-          <option value="pot">Sort: Potential</option>
-          <option value="age">Sort: Youngest</option>
-          <option value="wage">Sort: Cheapest</option>
-          <option value="handle">Sort: Name</option>
+          <option value="ovr">OVR</option>
+          <option value="pot">Potential</option>
+          <option value="age">Youngest</option>
+          <option value="wage">Cheapest</option>
+          <option value="handle">Name</option>
         </select>
+        <button id="filtersBtn" aria-expanded="false" aria-controls="filterPanel">Filters</button>
+      </div>
+      <div class="grid3" id="filterPanel" hidden>
         <input id="minOvr" type="number" min="1" max="99" placeholder="Min OVR" inputmode="numeric">
+        <input id="minPot" type="number" min="1" max="99" placeholder="Min POT" inputmode="numeric">
         <input id="maxAge" type="number" min="15" max="40" placeholder="Max age" inputmode="numeric">
         <input id="maxWage" type="number" min="0" step="50" placeholder="Max wage" inputmode="numeric">
-        <input id="minPot" type="number" min="1" max="99" placeholder="Min POT" inputmode="numeric">
-        <select id="champ" aria-label="Champion"><option value="">Any champion</option></select>
+        <select id="champ" aria-label="Champion" class="span2"><option value="">Any champion</option></select>
+        <label class="row dev span3"><input type="checkbox" id="fitsCap"> Only players I can afford this Season</label>
       </div>
-      <label class="row dev"><input type="checkbox" id="fitsCap"> Only players I can afford this Season</label>
     </div>
-    <div class="count" id="count"></div>
+    <div class="count row spread"><span id="count"></span><button class="link" id="clearFilters" hidden>Clear filters</button></div>
     <ul class="list" id="faList"></ul>
     <button class="more" id="more" hidden>Load more</button>
   </div>
@@ -317,19 +482,18 @@
   </div>
 
   <div id="matchView" class="view" hidden>
-    <div class="pad" id="lobby">
+    <div class="pad cols" id="lobby">
+      <div class="card span" id="nextLeague"></div>
       <div class="card mode">
-        <div class="row spread"><h3>Exhibition vs CPU</h3><span class="pill">Available</span></div>
-        <div class="sub">Your starting five against a CPU side built from players near your level. Draft, set tactics, then watch it play out with three calls to send your team onto an objective.</div>
+        <div class="row spread"><h3>Friendly vs CPU</h3><span class="pill">Practice</span></div>
+        <div class="sub">Your starting five against a CPU side near your level. You draft, pick tactics and make three calls to send your team onto an objective. Friendlies don't count for the league.</div>
         <div id="readyNote" class="note sub"></div>
         <button class="primary" id="playCpu">Play vs CPU</button>
       </div>
-      <div class="card mode soon">
-        <div class="row spread"><h3>Online vs other managers</h3><span class="pill">Coming soon</span></div>
-        <div class="sub">Ranked and friendly matches against other players' clubs.</div>
-        <button disabled>Find an opponent</button>
+      <div class="stack">
+        <div class="card"><h3>Friendly results</h3><div id="matchResults"></div></div>
+        <div class="card soon-row"><div><b>Online vs other managers</b><div class="sub">Ranked and friendly matches against other clubs.</div></div><span class="pill">Coming soon</span></div>
       </div>
-      <div class="card"><h3>Results</h3><div id="matchResults"></div></div>
     </div>
     <div id="arena" hidden>
       <div class="matchbar"><button id="leaveMatch">← Leave</button><b id="arenaTitle"></b><span class="sub" id="arenaNote"></span></div>
@@ -395,18 +559,29 @@ async function selectClub(id) {
 function renderClub() {
   const c = state.club, r = state.rules;
   if (!c) {
-    $('rosterVal').textContent = '–'; $('capVal').textContent = '–';
+    $('rosterVal').textContent = '–'; $('capVal').textContent = '–'; $('wageVal').textContent = '';
     $('rosterBar').style.width = '0'; $('capBar').style.width = '0';
   } else {
     $('rosterVal').textContent = `${c.roster.length} / ${c.rosterLimit}`;
-    $('capVal').textContent = `${fmt(c.balance)} · ${fmt(c.payroll)}`;
+    $('capVal').textContent = fmt(c.balance);
+    $('wageVal').textContent = `Wages ${fmt(c.payroll)}/season`;
     $('rosterBar').style.width = Math.min(100, 100 * c.roster.length / c.rosterLimit) + '%';
     const capPct = c.balance > 0 ? 100 * wagesDue(c.payroll) / c.balance : 100;   // share of the bank this Season's wages take
     $('capBar').style.width = Math.min(100, capPct) + '%';
     $('capBar').style.background = capPct > 90 ? 'var(--warn)' : 'var(--accent)';
   }
   renderTeam(); loadResults();
-  if (state.view === 'league') loadLeague();
+  if (state.view === 'league') loadLeague(); else loadClubLeague();
+}
+// The club's league this week, for the Team hero and the Match tab (the League tab loads its own copy and shares it).
+async function loadClubLeague() {
+  const c = state.club; if (!c) return;
+  try { const v = await api(`/clubs/${c.id}/league`); if (state.club?.id !== c.id) return; setLeagueView(v); } catch { /* the hero just shows the club */ }
+}
+function setLeagueView(v) {
+  state.leagueView = v; state.leagueFor = state.club?.id;
+  state.splitsLeft = v.split && v.split.state !== 'closed' ? 5 - v.split.week : 4;
+  renderHero(); renderNextLeague();
 }
 // No wage cap: a signing must be affordable, i.e. the bank covers the wage bill for the rest of the Season.
 const wagesDue = payroll => Math.ceil(payroll * (state.splitsLeft || 4) / 4);
@@ -416,8 +591,9 @@ $('clubSel').onchange = e => selectClub(e.target.value).then(() => $('fitsCap').
 // and every lookup is scoped to its own container. (With ids, the sheet's button found the Team card's form instead
 // and did nothing.)
 const welcomeHtml = () => `<div class="welcome"><div class="sub">Welcome, manager</div><div class="big">Start your club</div>
-  <ol><li>Sign five players from the shared market, one per role.</li><li>Set your starting five and a draft plan.</li>
-  <li>Play a friendly against the CPU.</li><li>Your first week is a <b>Starter League</b> against 7 CPU clubs. After it you join the weekly ladder.</li></ol>
+  <div class="sub" style="margin-top:4px">Name it and a short tutorial walks you through your first week:</div>
+  <ol><li>Sign five players, one per role.</li><li>Set your lineup, game plan and draft plan.</li>
+  <li>Play a friendly, then a <b>Starter League</b> week against 7 CPU clubs.</li></ol>
   <form class="row welcome-form"><input name="club" maxlength="40" placeholder="Club name" autocomplete="off" aria-label="Club name">
     <button class="primary" type="submit">Create club</button></form>
   <div class="note sub bad welcome-err" role="alert"></div></div>`;
@@ -484,17 +660,28 @@ async function fetchPage(append) {
   $('faList').innerHTML = append ? $('faList').innerHTML + html : html || '<li class="empty">No free agents match these filters.</li>';
   state.offset = page.offset + page.items.length;
   $('count').textContent = `${fmt(page.total)} free agents`;
+  filterBadge();
   $('more').hidden = state.offset >= page.total;
 }
 function rowHtml(p, opts = {}) {
   return `<li class="p" data-id="${p.id}">
     ${face(p, opts.club)}
-    <div><div class="name">${esc(p.handle)}</div><div class="sub">${p.age} · ${esc(p.archetype)}${opts.contract ? ` · ${p.contractSeasons} season${p.contractSeasons === 1 ? '' : 's'} left` : ''}</div></div>
+    <div><div class="name">${esc(p.handle)}</div><div class="sub">${p.age} · ${esc(p.archetype)}</div></div>
     <div class="ovr"><b>${p.ovr}</b><span>POT ${p.potLow}-${p.potHigh}</span></div>
-    <div class="wage"><b>${fmt(p.wage)}</b>/season</div>
+    <div class="wage"><b>${fmt(p.wage)}</b>${opts.contract ? `${p.contractSeasons} season${p.contractSeasons === 1 ? '' : 's'} left` : '/season'}</div>
   </li>`;
 }
 $('more').onclick = () => fetchPage(true);
+// The extra filters fold away behind one button that shows how many are on.
+const FILTER_IDS = ['minOvr', 'minPot', 'maxAge', 'maxWage', 'champ'];
+function filterBadge() {
+  const n = FILTER_IDS.filter(id => $(id).value.trim()).length + ($('fitsCap').checked ? 1 : 0);
+  $('filtersBtn').innerHTML = n ? `Filters <span class="badge">${n}</span>` : 'Filters';
+  $('filtersBtn').classList.toggle('on', n > 0);
+  $('clearFilters').hidden = !n && !$('search').value.trim();
+}
+$('filtersBtn').onclick = () => { const open = $('filterPanel').hidden; $('filterPanel').hidden = !open; $('filtersBtn').setAttribute('aria-expanded', open); };
+$('clearFilters').onclick = () => { for (const id of FILTER_IDS) $(id).value = ''; $('search').value = ''; $('fitsCap').checked = false; reload(); };
 let debounce;
 for (const id of ['search', 'minOvr', 'maxAge', 'maxWage', 'minPot']) $(id).oninput = () => { clearTimeout(debounce); debounce = setTimeout(reload, 250); };
 for (const id of ['sort', 'champ', 'fitsCap']) $(id).onchange = reload;
@@ -512,14 +699,11 @@ function renderTeam() {
   const c = state.club;
   if (!c) {
     $('clubCard').innerHTML = welcomeHtml(); wireWelcome($('clubCard'));
-    $('lineupList').innerHTML = ''; $('benchList').innerHTML = ''; $('teamResults').innerHTML = ''; renderLobby(); return;
+    $('lineupList').innerHTML = ''; $('benchList').innerHTML = ''; $('teamResults').innerHTML = ''; renderLobby(); renderNextLeague(); return;
   }
   const filled = c.lineup.filter(Boolean).length;
-  const avg = filled ? Math.round(c.roster.filter(p => starters().has(p.id)).reduce((a, p) => a + p.ovr, 0) / filled) : 0;
-  $('clubCard').innerHTML = `<div class="row spread"><div><div class="sub">Your club</div><div class="big">${esc(c.name)}</div></div></div>
-    <div class="rec" style="margin-top:10px"><div><div class="big">${c.wins}-${c.losses}</div><div class="sub">Record</div></div>
-    <div><div class="big">${avg || '–'}</div><div class="sub">Starters OVR</div></div>
-    <div><div class="big">${filled}/5</div><div class="sub">Starters</div></div></div>`;
+  $('lineupNote').innerHTML = filled < 5 ? `<span class="warn">${5 - filled} role${filled === 4 ? '' : 's'} empty</span>` : 'Tap a slot to change';
+  renderHero();
   $('lineupList').innerHTML = ROLES.map((r, i) => {
     const p = c.roster.find(x => x.id === c.lineup[i]);
     const options = c.roster.filter(x => x.role === r).length;
@@ -527,8 +711,9 @@ function renderTeam() {
       : `<div class="slot empty" data-role="${r}">${roleBadge(r)}<div><div class="name">No ${r}</div><div class="sub">Tap to find a ${r} in free agency</div></div><div></div></div>`;
   }).join('');
   const bench = c.roster.filter(p => !starters().has(p.id));
+  $('benchNote').textContent = `${c.roster.length}/${c.rosterLimit} on roster`;
   $('benchList').innerHTML = bench.length ? `<ul class="list" style="padding:0">${bench.map(p => rowHtml(p, { contract: true, club: c.id })).join('')}</ul>`
-    : `<div class="sub">No subs. Roster ${c.roster.length}/${c.rosterLimit}.</div>`;
+    : `<div class="sub">No subs yet. Sign backups in Free agents.</div>`;
   renderLobby();
 }
 $('lineupList').onclick = e => {
@@ -539,6 +724,76 @@ $('lineupList').onclick = e => {
 };
 $('benchList').onclick = e => { const li = e.target.closest('li.p'); if (li) openPlayer(li.dataset.id); };
 $('teamPlay').onclick = () => setView('match');
+
+// ---------- league summary (Team hero, Match tab) ----------
+const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const ordSup = n => { const o = ord(n); return `${n}<sup>${o.slice(String(n).length)}</sup>`; };
+function leagueSummary() {
+  const c = state.club, v = state.leagueFor === c?.id ? state.leagueView : null;
+  if (!c || !v) return null;
+  const L = v.league, me = L?.table.find(r => r.clubId === c.id) || null;
+  const mineDone = L ? L.fixtures.filter(f => (f.home.clubId === c.id || f.away.clubId === c.id) && f.status === 'done')
+    .sort((a, b) => new Date(a.kickoffAt) - new Date(b.kickoffAt)) : [];
+  const form = mineDone.map(f => ((f.winner === 0) === (f.home.clubId === c.id) ? 'W' : 'L'));
+  const split = v.split ? `Season ${v.split.season} · Week ${v.split.week} of 4${v.split.state === 'playoffs' ? ' · Playoffs' : ''}` : '';
+  let zone = null;
+  if (L?.starter) zone = { cls: '', text: `Starter League · joins the ladder ${when(v.nextDrawAt)}` };
+  else if (me?.zone === 'playoffs') zone = { cls: 'good', text: v.split?.state === 'playoffs' ? 'In the playoffs' : 'Playoff spot' };
+  else if (me?.zone === 'down') zone = { cls: 'bad', text: 'Relegation zone' };
+  else if (me && L) { const gap = (L.table[3]?.points ?? 0) - me.points; zone = { cls: '', text: gap > 0 ? `${gap} pt${gap === 1 ? '' : 's'} off the playoffs` : 'Level with the top 4' }; }
+  return { v, L, me, form, split, zone, last: mineDone[mineDone.length - 1] || null, size: L?.table.length || 0 };
+}
+const formHtml = form => form.length ? `<span class="form" aria-label="Form">${form.slice(-5).map(r => `<i class="${r}">${r}</i>`).join('')}</span>` : '';
+function nextHtml(v, c) {
+  if (!v.next) return '';
+  const opp = v.next.home.clubId === c.id ? v.next.away.name : v.next.home.name;
+  return `<div class="next"><div class="sub">Next · ${stageName(v.next)}</div><div class="row spread"><b>vs ${esc(opp.replace(/ CPU$/, ''))}</b>
+    <span class="sub">${when(v.next.kickoffAt)} · ${inTime(v.next.kickoffAt)}</span></div><div class="sub">Lineup, game plan and draft plan lock ${when(v.locksAt)}</div></div>`;
+}
+function renderHero() {
+  const c = state.club, el = $('clubCard'); if (!c || !el) return;
+  const filled = c.lineup.filter(Boolean).length;
+  const avg = filled ? Math.round(c.roster.filter(p => starters().has(p.id)).reduce((a, p) => a + p.ovr, 0) / filled) : 0;
+  const s = leagueSummary();
+  const top = (title, sub) => `<div class="hero-top"><div class="grow1"><div class="eyebrow">${esc(c.name)}</div><div class="hero-title">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>
+    <button class="ghost sm" id="heroLeague">League ›</button></div>`;
+  let html;
+  if (!s) html = top('Your club', 'Loading your league…') + `<div class="hero-stats"><div><b>${avg || '–'}</b><span>Team OVR</span></div><div><b>${c.wins}-${c.losses}</b><span>Friendlies</span></div></div>`;
+  else if (!s.L) html = top(esc(s.v.tierName || 'Not in a league'), esc(s.v.message || s.split)) +
+    `<div class="hero-stats"><div><b>${avg || '–'}</b><span>Team OVR</span></div><div><b>${c.wins}-${c.losses}</b><span>Friendlies</span></div></div>`;
+  else {
+    const me = s.me;
+    html = top(esc(s.L.name), esc(s.split)) + `
+      <div class="hero-stats">
+        <div class="place"><b>${me && me.wins + me.losses ? ordSup(me.place) : '–'}</b><span>of ${s.size}</span></div>
+        <div><b>${me ? `${me.wins}-${me.losses}` : '–'}</b><span>Record</span></div>
+        <div><b>${me ? me.points : '–'}</b><span>Points</span></div>
+        <div><b>${avg || '–'}</b><span>Team OVR</span></div>
+      </div>
+      <div class="row spread hero-zone">${s.zone ? `<span class="zone ${s.zone.cls}">${esc(s.zone.text)}</span>` : '<span></span>'}${formHtml(s.form)}</div>
+      ${s.v.inLeague && !s.v.revealed ? `<button class="primary wide-btn" id="heroReveal">Your draw is in: reveal your league</button>` : nextHtml(s.v, c)}`;
+  }
+  el.innerHTML = html;
+  $('heroLeague').onclick = () => setView('league');
+  $('heroReveal') && ($('heroReveal').onclick = () => setView('league'));
+}
+// Match tab: the league match comes first, friendlies are practice.
+function renderNextLeague() {
+  const el = $('nextLeague'), c = state.club; if (!el) return;
+  const s = leagueSummary();
+  if (!c || !s || !s.L) { el.hidden = true; return; }
+  el.hidden = false;
+  const last = s.last, lastHome = last && last.home.clubId === c.id;
+  el.innerHTML = `<div class="row spread"><div><div class="eyebrow">League match</div><h3 style="margin:2px 0 0">${esc(s.L.name)}</h3></div>
+      <button class="ghost sm" id="nlPlan">Game plan ›</button></div>
+    ${nextHtml(s.v, c) || '<div class="sub mt8">No league match coming up this week.</div>'}
+    ${last ? `<div class="row spread last-res"><span class="row"><span class="wl ${(last.winner === 0) === lastHome ? 'W' : 'L'}">${(last.winner === 0) === lastHome ? 'W' : 'L'}</span>
+      <span>Last: vs ${esc((lastHome ? last.away.name : last.home.name).replace(/ CPU$/, ''))} <span class="sub">${last.homeKills}-${last.awayKills}</span></span></span>
+      <button class="ghost sm" data-watch="${last.id}">▶ Watch</button></div>` : ''}
+    <div class="sub mt8">The server plays league matches with your starting five, game plan and draft plan.</div>`;
+  $('nlPlan').onclick = () => setView('league');
+  el.querySelector('[data-watch]')?.addEventListener('click', e => watchFixture(e.currentTarget.dataset.watch));
+}
 
 function openSlotPicker(role) {
   const c = state.club, cur = c.lineup[ROLES.indexOf(role)];
@@ -558,11 +813,12 @@ async function makeStarter(id) {
 async function loadResults() {
   const c = state.club;
   const list = c ? await api(`/clubs/${c.id}/matches?limit=8`) : [];
-  const html = list.length ? list.map(m => `<div class="res"><div class="wl ${m.result}">${m.result}</div>
-      <div><div class="name">vs ${esc(m.opponent)}</div><div class="sub">${new Date(m.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</div></div>
-      <div class="sub">${m.kills}-${m.oppKills} kills · ${Math.floor(m.durationS / 60)}:${String(m.durationS % 60).padStart(2, '0')}</div></div>`).join('')
-    : '<div class="sub">No matches yet.</div>';
-  $('teamResults').innerHTML = html; $('matchResults').innerHTML = html;
+  const row = m => `<div class="res"><div class="wl ${m.result}">${m.result}</div>
+      <div><div class="name">vs ${esc(m.opponent.replace(/ \(CPU\)$/, ''))}</div><div class="sub">${shortDate(m.createdAt)}</div></div>
+      <div class="score"><b>${m.kills}-${m.oppKills}</b><span class="sub">${Math.floor(m.durationS / 60)}:${String(m.durationS % 60).padStart(2, '0')}</span></div></div>`;
+  const none = '<div class="sub">No friendlies yet.</div>';
+  $('teamResults').innerHTML = list.length ? list.slice(0, 3).map(row).join('') : none;
+  $('matchResults').innerHTML = list.length ? list.map(row).join('') : none;
 }
 
 // ---------- match ----------
@@ -624,7 +880,13 @@ async function reportResult(m, r) {
 // replays, the game plan and the weekly draw reveal.
 const AGGR = { safe: 'Safe', balanced: 'Balanced', aggressive: 'Aggressive' };
 const FOCUS = { objectives: 'Objectives', teamfight: 'Teamfight', split: 'Split push' };
-const when = d => new Date(d).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const when = d => new Date(d).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+// League time: the dev clock can run ahead of the real one (boot reads its offset), so countdowns use it.
+const leagueNow = () => Date.now() + (state.clockSkew || 0);
+const inTime = d => { const m = Math.round((new Date(d) - leagueNow()) / 60000);
+  return m <= 0 ? 'now' : m < 60 ? `in ${m} min` : m < 48 * 60 ? `in ${Math.round(m / 60)}h` : `in ${Math.round(m / 1440)} days`; };
+const shortDate = d => { const t = new Date(d), today = new Date(leagueNow()).toDateString() === t.toDateString();
+  return (today ? 'Today' : t.toLocaleDateString([], { month: 'short', day: 'numeric' })) + ', ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 const stageName = f => f.stage === 'regular' ? `R${f.round}` : f.stage === 'semi' ? `SF G${f.game}` : f.stage === 'final' ? `F G${f.game}` : '3rd';
 async function loadLeague() {
   const c = state.club, el = $('leagueBody');
@@ -634,55 +896,64 @@ async function loadLeague() {
     [v, ladder, hist] = await Promise.all([api(`/clubs/${c.id}/league`), api('/ladder'), api(`/clubs/${c.id}/history`), DraftPlan.load()]);
     dev = await api('/dev/clock').catch(() => null);
   } catch (e) { el.innerHTML = `<div class="card sub">${esc(e.message)}</div>`; return; }
-  state.splitsLeft = v.split && v.split.state !== 'closed' ? 5 - v.split.week : 4;
-  state.leagueView = v;
+  setLeagueView(v);
   if (v.inLeague && !v.revealed) { renderReveal(v); return; }
-  const L = v.league;
-  const split = v.split ? `Season ${v.split.season} · Week ${v.split.week} of 4 · ${v.split.state === 'playoffs' ? 'Playoffs' : v.split.state === 'regular' ? 'Regular season' : 'Closed'}` : 'No Split yet';
-  let html = `<div class="card"><div class="sub">${split}</div><div class="big">${esc(L ? L.name : v.tierName)}</div>
-    <div class="sub">${v.inLeague ? '' : esc(v.message)}</div>
+  const L = v.league, sm = leagueSummary(), me = sm?.me;
+  const split = sm?.split || 'No Split yet';
+  // 1. Where you stand: league, place, record, next match.
+  let html = `<div class="card hero span"><div class="hero-top"><div class="grow1"><div class="eyebrow">${esc(split)}</div>
+      <div class="hero-title">${esc(L ? L.name : v.tierName)}</div>${v.inLeague ? '' : `<div class="sub">${esc(v.message)}</div>`}</div>
+      ${L && !L.starter ? `<span class="pill">Tier ${v.tier + 1} · ${esc(v.tierName)}</span>` : ''}</div>
+    ${L ? `<div class="hero-stats">
+      <div class="place"><b>${me && me.wins + me.losses ? ordSup(me.place) : '–'}</b><span>of ${L.table.length}</span></div>
+      <div><b>${me ? `${me.wins}-${me.losses}` : '–'}</b><span>Record</span></div>
+      <div><b>${me ? me.points : '–'}</b><span>Points</span></div>
+      <div><b>${me ? (me.killDiff > 0 ? '+' : '') + me.killDiff : '–'}</b><span>Kill diff</span></div></div>
+      <div class="row spread hero-zone">${sm.zone ? `<span class="zone ${sm.zone.cls}">${esc(sm.zone.text)}</span>` : '<span></span>'}${formHtml(sm.form)}</div>` : ''}
     ${v.starter ? `<div class="starter-note">Your first week: you and 7 CPU clubs, ${new Set(L.fixtures.map(f => f.round)).size} rounds. The server plays them with your
       starting five, game plan and draft plan. On ${when(v.nextDrawAt)} you join the weekly draw and start in the bottom tier of the ladder.</div>` : ''}
-    ${v.next ? `<div style="margin-top:8px"><b>Next: ${stageName(v.next)} vs ${esc(v.next.home.clubId === c.id ? v.next.away.name : v.next.home.name)}</b>
-      <div class="sub">${when(v.next.kickoffAt)} · lineup locks ${when(v.locksAt)}</div></div>` : ''}
-    <div class="rec" style="margin-top:10px"><div><div class="big">${fmt(v.balance)}</div><div class="sub">Balance</div></div>
-      <div><div class="big">${esc(v.tierName)}</div><div class="sub">Tier</div></div>
-      <div><div class="big">${L ? (L.table.find(r => r.clubId === c.id)?.place ?? '–') : '–'}</div><div class="sub">Place</div></div></div></div>`;
-  html += `<div class="card" id="gpCard"><h3>Game plan</h3><div class="sub">Your AFK strategy: the server plays every league match with it until you change it.</div>
-    <div class="section">Aggression</div><div class="seg" id="gpAggr">${Object.entries(AGGR).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.aggr === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <div class="section">Focus</div><div class="seg" id="gpFocus">${Object.entries(FOCUS).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.focus === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
-  html += DraftPlan.cardHtml(v.draftPlan);
+    ${nextHtml(v, c)}</div>`;
+  // 2. The table and your fixtures.
   if (L) {
     html += `<div class="card"><h3>Table</h3><table class="tbl"><tr><th>#</th><th>Club</th><th>W-L</th><th class="n">K±</th><th class="n">Pts</th></tr>
       ${L.table.map(r => `<tr class="${r.zone} ${r.clubId === c.id ? 'me' : ''}"><td>${r.place}</td><td>${esc(r.name.replace(/ CPU$/, ''))}${r.cpu ? '<span class="cpu">CPU</span>' : ''}</td>
         <td>${r.wins}-${r.losses}</td><td class="n">${r.killDiff > 0 ? '+' : ''}${r.killDiff}</td><td class="n"><b>${r.points}</b></td></tr>`).join('')}</table>
-      <div class="sub" style="margin-top:6px">${L.starter ? 'Starter League: no playoffs and no relegation. Coins per win, and a payout by final place at Sunday’s rollover.'
-        : `Top 4 play the weekend playoffs; the champion goes up. ${L.table.some(r => r.zone === 'down') ? '7th and 8th go down.' : 'Bottom tier: no relegation.'}`}</div></div>`;
+      <div class="legend">${L.starter ? '<span>Starter League: no playoffs and no relegation. Coins per win, and a payout by final place at Sunday’s rollover.</span>'
+        : `<span><i class="lg-up"></i>Top 4: weekend playoffs, the champion goes up</span>${L.table.some(r => r.zone === 'down') ? '<span><i class="lg-down"></i>7th and 8th go down</span>' : '<span>Bottom tier: no relegation</span>'}`}</div></div>`;
     const mine = L.fixtures.filter(f => f.home.clubId === c.id || f.away.clubId === c.id || (f.stage !== 'regular'));
+    const nextId = v.next?.id;
     html += `<div class="card"><h3>Fixtures and results</h3>${mine.filter(f => f.status !== 'skipped').map(f => {
       const home = f.home.clubId === c.id, involved = home || f.away.clubId === c.id;
-      const res = f.status === 'done' ? (involved ? ((f.winner === 0) === home ? '<div class="wl W">W</div>' : '<div class="wl L">L</div>') : '') : '';
-      const label = involved ? `vs ${esc(home ? f.away.name : f.home.name)}` : `${esc(f.home.name)} v ${esc(f.away.name)}`;
-      const score = f.status === 'done' ? `${f.homeKills}-${f.awayKills}` : when(f.kickoffAt);
-      return `<div class="fx"><div class="sub">${stageName(f)}</div><div>${label}<div class="sub">${score}</div></div>
-        <div class="row">${res}${f.status === 'done' ? `<button data-watch="${f.id}">Watch</button>` : ''}</div></div>`;
+      const won = (f.winner === 0) === home;
+      const res = f.status === 'done' && involved ? `<div class="wl ${won ? 'W' : 'L'}">${won ? 'W' : 'L'}</div>` : '<div></div>';
+      const label = involved ? `vs ${esc((home ? f.away.name : f.home.name).replace(/ CPU$/, ''))}` : `${esc(f.home.name)} v ${esc(f.away.name)}`;
+      const score = f.status === 'done' ? `<b>${home || !involved ? f.homeKills : f.awayKills}-${home || !involved ? f.awayKills : f.homeKills}</b> kills` : when(f.kickoffAt);
+      return `<div class="fx2 ${f.id === nextId ? 'is-next' : ''} ${f.status === 'done' ? '' : 'todo'}"><div class="stage">${stageName(f)}</div>${res}<div><div>${label}</div><div class="sub">${score}${f.id === nextId ? ' · next' : ''}</div></div>
+        ${f.status === 'done' ? `<button class="ghost sm" data-watch="${f.id}">▶ Watch</button>` : '<span></span>'}</div>`;
     }).join('') || '<div class="sub">No fixtures.</div>'}</div>`;
   }
-  html += `<div class="card"><h3>Ladder</h3>${ladder.tiers.map(t => `<div class="fx"><div class="sub">Tier ${t.tier + 1}</div><div><b>${t.name}</b>
-    <div class="sub">${t.leagues} league${t.leagues > 1 ? 's' : ''} · ${t.clubs} managers · ${t.cpuSeats} CPU seats</div></div><div>${t.tier === v.tier ? '◀ you' : ''}</div></div>`).join('') || '<div class="sub">The first draw hasn’t happened yet.</div>'}</div>`;
+  // 3. How the server plays for you.
+  html += `<div class="card" id="gpCard"><h3>Game plan</h3><div class="sub">Your AFK strategy: the server plays every league match with it until you change it.</div>
+    <div class="section">Aggression</div><div class="seg" id="gpAggr">${Object.entries(AGGR).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.aggr === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="section">Focus</div><div class="seg" id="gpFocus">${Object.entries(FOCUS).map(([k, n]) => `<button data-k="${k}" class="${v.gamePlan.focus === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  html += DraftPlan.cardHtml(v.draftPlan);
+  // 4. The wider ladder and your past weeks.
+  html += `<div class="card"><h3>Ladder</h3>${ladder.tiers.map(t => `<div class="tier ${t.tier === v.tier ? 'me' : ''}"><div class="tnum">${t.tier + 1}</div><div><b>${t.name}</b>
+    <div class="sub">${t.leagues} league${t.leagues > 1 ? 's' : ''} · ${t.clubs} managers · ${t.cpuSeats} CPU seats</div></div><div>${t.tier === v.tier ? '<span class="pill on">You</span>' : ''}</div></div>`).join('') || '<div class="sub">The first draw hasn’t happened yet.</div>'}</div>`;
   html += `<div class="card"><h3>History</h3>${hist.splits.map(h => `<div class="fx"><div class="sub">S${h.season} W${h.week}</div>
-      <div>${h.starter ? 'Starter League' : h.tierName} · ${h.place}${['st', 'nd', 'rd'][h.place - 1] || 'th'} · ${h.wins}-${h.losses}<div class="sub">${h.starter ? 'Joined the ladder' : h.move === 'up' ? 'Promoted' : h.move === 'down' ? 'Relegated' : 'Stayed'}</div></div>
+      <div>${h.starter ? 'Starter League' : h.tierName} · ${ord(h.place)} · ${h.wins}-${h.losses}<div class="sub">${h.starter ? 'Joined the ladder' : h.move === 'up' ? '▲ Promoted' : h.move === 'down' ? '▼ Relegated' : 'Stayed'}</div></div>
       <div class="sub">+${fmt(h.coins)}</div></div>`).join('') || '<div class="sub">No finished weeks yet.</div>'}
-    ${hist.ledger.length ? `<div class="section">Recent coins</div>${hist.ledger.slice(0, 8).map(e => `<div class="row spread sub"><span>${esc(e.reason)}</span><b style="color:${e.amount < 0 ? 'var(--bad)' : 'var(--good)'}">${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></div>`).join('')}` : ''}</div>`;
+    ${hist.ledger.length ? `<div class="section">Recent coins</div>${hist.ledger.slice(0, 8).map(e => `<div class="row spread sub ledger"><span>${esc(e.reason)}</span><b style="color:${e.amount < 0 ? 'var(--bad)' : 'var(--good)'}">${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></div>`).join('')}` : ''}</div>`;
   if (dev) html += `<div class="card"><h3>Dev clock</h3><div class="sub">League time: ${new Date(dev.now).toLocaleString()}</div>
     <div class="devbar" style="margin-top:8px" id="devbar"><button data-m="60">+1 hour</button><button data-m="720">+12 hours</button><button data-m="1440">+1 day</button><button data-m="10080">+1 week</button></div></div>`;
-  el.innerHTML = html;
+  el.innerHTML = html; el.classList.add('cols');
   for (const [id, key] of [['gpAggr', 'aggr'], ['gpFocus', 'focus']])
     $(id).onclick = async e => { const b = e.target.closest('button'); if (!b) return;
       const plan = Object.assign({}, v.gamePlan, { [key]: b.dataset.k });
       try { await api(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify(plan) }); toast('Game plan saved.', 'good'); loadLeague(); loadTutorial(); } catch (err) { toast(err.message, 'bad'); } };
-  $('dpOpen').onclick = () => DraftPlan.open(state.club, v.draftPlan, () => { loadLeague(); loadTutorial(); });
+  $('dpOpen').onclick = () => DraftPlan.open(state.club, v.draftPlan, () => { loadLeague(); loadTutorial(); }, { fresh: !v.draftPlan });
   el.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => watchFixture(b.dataset.watch));
+  if (state.tut && !state.tut.done) renderCoach();   // the coach's button depends on what the League tab shows
   $('devbar') && ($('devbar').onclick = async e => { const b = e.target.closest('button'); if (!b) return;
     b.disabled = true; b.textContent = 'Simming…';
     try { await api('/dev/clock', { method: 'POST', body: JSON.stringify({ advanceMinutes: +b.dataset.m }) }); } catch (err) { toast(err.message, 'bad'); }
@@ -692,7 +963,7 @@ function renderReveal(v) {
   const c = state.club, L = v.league;
   // Pot 8 first, the strongest last, and your own club as the final reveal.
   const order = [...L.seats].sort((a, b) => (a.clubId === c.id) - (b.clubId === c.id) || b.pot - a.pot);
-  $('leagueBody').innerHTML = `<div class="card reveal"><div class="sub">Season ${v.split.season} · Week ${v.split.week}</div>
+  $('leagueBody').innerHTML = `<div class="card reveal span"><div class="sub">Season ${v.split.season} · Week ${v.split.week}</div>
     <div class="big">Your draw is in</div><div class="sub">You've been drawn into ${esc(L.name)}. Meet your rivals.</div>
     <div id="seats" style="margin:12px 0"></div><button class="primary" id="revealBtn">Reveal my league</button></div>`;
   $('revealBtn').onclick = async () => {
@@ -841,7 +1112,7 @@ function infoHtml(k) {
 }
 
 async function openPlayer(id, tab = 'overview') {
-  const [p] = await Promise.all([api('/players/' + id), gameData().catch(() => null)]);
+  const [p] = await Promise.all([api('/players/' + id), gameData().catch(() => null), DraftPlan.load().catch(() => null)]);
   state.player = p; state.seasons = 1; state.ptab = tab; state.pinfo = null; state.pscope = state.pscope || 'all'; state.career = {};
   renderSheet();
   $('scrim').classList.add('open'); $('sheet').classList.add('open');
@@ -854,7 +1125,7 @@ async function loadCareer() {
   catch (e) { state.career[scope] = { error: e.message }; }
   if (state.player === p && $('sheet').classList.contains('player')) renderSheet();
 }
-function closeSheet() { $('scrim').classList.remove('open'); $('sheet').classList.remove('open'); $('sheet').classList.remove('player'); }
+function closeSheet() { window.DraftPlan && DraftPlan.closePicker(); $('scrim').classList.remove('open'); $('sheet').classList.remove('open'); $('sheet').classList.remove('player'); }
 $('scrim').onclick = () => { if (!(DraftPlan.isOpen && DraftPlan.dirty) || window.confirm('Discard your changes to the draft plan?')) closeSheet(); };
 
 function renderSheet() {
@@ -912,7 +1183,7 @@ function overviewHtml() {
     + (i % 2 && keys.slice(i - 1, i + 1).includes(state.pinfo) ? infoHtml(state.pinfo) : '')).join('');
   let action = '';
   if (mine) {
-    action = `<div class="offer"><div class="note">Contract: ${fmt(p.wage)}/season, ${p.contractSeasons} season(s) left.</div>
+    action = `<div class="offer"><div class="note">Contract: ${fmt(p.wage)}/season, ${p.contractSeasons} season${p.contractSeasons === 1 ? '' : 's'} left.</div>
       <button id="releaseBtn">Release to free agency</button></div>`;
   } else if (p.clubId) {
     action = `<div class="offer"><div class="note">Signed by ${esc(p.clubName)}.</div></div>`;
@@ -936,10 +1207,17 @@ function overviewHtml() {
     ? `<div class="section">Career</div><div id="snap" style="cursor:pointer">${kpis(all.totals)}</div>` : '';
   return `${state.pinfo === 'ovr' ? infoHtml('ovr') : ''}<div class="stats">${stats}</div>${snap}
     <div class="section">Traits${ibtn('traits', 'Traits')}</div>${state.pinfo === 'traits' ? infoHtml('traits') : ''}<div class="tags">${p.traits.map(t => `<span class="tag">${esc(t)}</span>`).join('') || '<span class="sub">None</span>'}</div>
-    <div class="section">Champion pool${ibtn('pool', 'Champion pool')}</div>${state.pinfo === 'pool' ? infoHtml('pool') : ''}<div class="tags">${p.mastery.map(m => `<span class="tag">${esc(champName(m.championId))} · ${m.value}</span>`).join('')}</div>
+    <div class="section">Champion pool${ibtn('pool', 'Champion pool')}</div>${state.pinfo === 'pool' ? infoHtml('pool') : ''}<div class="pool">${poolOf(p).map(m => { const sid = m.sid;
+      return `<span class="pchip ${m.value >= 50 ? 'm' : ''}">${sid ? champArt(sid, 26) : ''}<span>${esc(sid ? simChampName(sid) : champName(m.championId))}</span><b>${m.value}</b></span>`; }).join('')}</div>
     ${action}`;
 }
 
+// Champion pool, best first. The player DB still uses placeholder ids, and two can stand for the same champion: keep the best.
+function poolOf(p) {
+  const best = new Map();
+  for (const m of p.mastery) { const sid = DraftPlan.simChamp(m.championId), k = sid || m.championId; if (!best.has(k) || best.get(k).value < m.value) best.set(k, { ...m, sid }); }
+  return [...best.values()].sort((a, b) => b.value - a.value);
+}
 function careerHtml() {
   const { c, wait } = careerOr('Team history fills in as they sign for clubs.');
   const t = c?.totals;
@@ -1004,8 +1282,9 @@ async function release() {
 }
 
 // ---------- tutorial ----------
-// The server works out each step from the club's real state (GET /tutorial); this card shows the current one with a
-// button that takes the manager there. Optional steps can be skipped, and the whole thing can be skipped or minimised.
+// The server works out each step from the club's real state (GET /tutorial); the coach card above the tab bar shows the
+// current one: a short line, an optional "Why?" with the detail, and one button that takes the manager there and
+// points at what to tap. Optional steps can be skipped, the card can be hidden to a pill, and the whole thing ended.
 async function loadTutorial() {
   const c = state.club; if (!c) return;
   try { state.tut = await api(`/clubs/${c.id}/tutorial`); } catch { state.tut = null; }
@@ -1019,6 +1298,18 @@ async function tutorialUpdate(body) {
   if (!was && state.tut.done && !body.done) toast('Tutorial done. Good luck this week!', 'good');
   renderCoach();
 }
+// Points at an element: scrolls it into the free space between the header and the coach card, and pulses its outline.
+function spotlight(el) {
+  if (!el) return;
+  document.querySelectorAll('.tut-spot').forEach(x => x.classList.remove('tut-spot'));
+  const head = document.querySelector('header').getBoundingClientRect().bottom, coach = $('coach').hidden ? innerHeight : $('coach').getBoundingClientRect().top;
+  const r = el.getBoundingClientRect(), room = coach - head;
+  const y = scrollY + r.top - head - Math.max(8, (room - r.height) / 2);
+  window.scrollTo({ top: Math.max(0, y), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  void el.offsetWidth; el.classList.add('tut-spot');
+  setTimeout(() => el.classList.remove('tut-spot'), 5000);
+}
+const waitFor = (fn, ms = 4000) => new Promise(res => { const t0 = Date.now(); const tick = () => { const v = fn(); if (v || Date.now() - t0 > ms) res(v); else setTimeout(tick, 60); }; tick(); });
 function tutorialCopy(step) {
   const c = state.club, missing = ROLES.filter(r => !c.roster.some(p => p.role === r));
   switch (step) {
@@ -1027,72 +1318,118 @@ function tutorialCopy(step) {
       const room = Math.floor(c.balance * 4 / (state.splitsLeft || 4)) - c.payroll, share = Math.max(0, Math.floor(room / Math.max(1, missing.length) / 10) * 10);
       return {
         title: 'Build your roster',
-        text: `Every club shares one market. Sign one player for each role (${5 - missing.length}/5 so far). There's no wage cap: you have ${fmt(c.balance)} coins, and a signing just has to leave enough to pay wages for the rest of the Season. About ${fmt(share)} a season per player leaves room for every role.`,
-        go: `Find a ${missing[0]}`, act: () => { $('fitsCap').checked = false; $('maxWage').value = share || ''; $('sort').value = 'ovr'; goFreeAgents(missing[0]); } };
+        text: `Sign one player for each role. Around ${fmt(share)} a season each leaves money for every role.`,
+        extra: `<div class="tpills">${ROLES.map(r => `<span class="${missing.includes(r) ? '' : 'on'}">${missing.includes(r) ? '' : '✓ '}${r}</span>`).join('')}</div>`,
+        more: `Every club signs from one shared market. There's no wage cap: you have ${fmt(c.balance)} coins, and a signing just has to leave enough to pay wages for the rest of the Season. The Free agents list opens filtered to the role and that wage.`,
+        go: `Find a ${missing[0]}`, act: async () => {
+          $('fitsCap').checked = false; $('maxWage').value = share || ''; $('sort').value = 'ovr'; goFreeAgents(missing[0]);
+          spotlight(await waitFor(() => $('faList').querySelector('li.p'))); } };
     }
-    case 'lineup': return {
-      title: 'Confirm your starting five',
-      text: 'These five play every match, friendly or league. The best OVR in each role starts by default; tap a slot on the Team tab to swap in someone from the bench.',
-      go: 'Looks good, confirm', act: async () => {
-        setView('team');
-        try { state.club = await api(`/clubs/${c.id}/lineup`, { method: 'PUT', body: JSON.stringify({ playerIds: c.lineup.filter(Boolean) }) }); renderClub(); loadTutorial(); }
-        catch (e) { toast(e.message, 'bad'); } } };
-    case 'plan': return {
-      title: 'Set your AFK game plan',
-      text: 'League matches are played by the server at fixed kickoffs while you’re away. Your game plan is how your team plays them: aggression (safe, balanced, aggressive) and focus (objectives, teamfights, split push). Pick one on the League tab.',
-      go: 'Show me', act: async () => {
-        setView('league'); await loadLeague();
-        const card = $('gpCard'); if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.style.borderColor = 'var(--accent)'; } } };
+    case 'lineup': {
+      const here = state.view === 'team';
+      return {
+        title: 'Check your starting five',
+        text: here ? 'These five play every match. Tap a slot to swap in someone from the bench, or confirm.' : 'Your five starters play every match, friendly or league.',
+        more: 'The best OVR in each role starts by default. You can change the lineup any time until 10 minutes before a league kickoff.',
+        go: here ? 'Looks good' : 'Show my five', act: async () => {
+          if (!here) { setView('team'); spotlight($('lineupCard')); return; }
+          try { state.club = await api(`/clubs/${c.id}/lineup`, { method: 'PUT', body: JSON.stringify({ playerIds: c.lineup.filter(Boolean) }) }); renderClub(); loadTutorial(); }
+          catch (e) { toast(e.message, 'bad'); } } };
+    }
+    case 'plan': {
+      const here = state.view === 'league' && $('gpCard');
+      return {
+        title: 'Pick a game plan',
+        text: here ? 'Tap a style in Game plan, or keep it simple with Balanced.' : 'League matches play while you’re away. Your game plan is how your team plays them.',
+        more: 'Aggression: safe, balanced or aggressive. Focus: objectives, teamfights or split push. You can change it any time until 10 minutes before a kickoff.',
+        go: here ? 'Use Balanced' : 'Show me', act: async () => {
+          if (!here) { setView('league'); await loadLeague(); spotlight($('gpCard')); renderCoach(); return; }
+          try { await api(`/clubs/${c.id}/game-plan`, { method: 'PUT', body: JSON.stringify({ aggr: 'balanced', focus: state.leagueView?.gamePlan?.focus || 'objectives' }) });
+            toast('Game plan saved.', 'good'); loadLeague(); loadTutorial(); } catch (e) { toast(e.message, 'bad'); } } };
+    }
     case 'draft': return {
       title: 'Leave a draft plan',
-      text: 'The server also drafts for you at kickoff. Your draft plan tells it which roles to pick first, which champions you want for each role and what to answer their picks with. Start from a preset if you like.',
-      go: 'Open draft plan', act: async () => {
-        setView('league');
-        const [plan] = await Promise.all([api(`/clubs/${c.id}/draft-plan`), DraftPlan.load()]);
-        DraftPlan.open(state.club, plan, () => { loadLeague(); loadTutorial(); }); } };
+      text: 'The server drafts for you at kickoff too. One tap fills a plan from your starters’ best champions.',
+      more: 'A draft plan says which role to pick first, which champions you want in each role and how to answer their picks. Anything it doesn’t cover, the draft AI picks.',
+      go: 'Open draft plan', act: () => {
+        if (state.view !== 'league') setView('league');
+        // The sheet opens at once; the stored plan is fetched in the background.
+        api(`/clubs/${c.id}/draft-plan`).catch(() => null).then(plan => DraftPlan.open(state.club, plan, () => { loadLeague(); loadTutorial(); }, { guided: true, fresh: true }));
+      } };
     case 'match': return {
       title: 'Play a friendly',
-      text: 'Try your team against a CPU side near your level. You draft, pick tactics and make three calls to send your team onto an objective. Friendlies don’t count for the league.',
+      text: 'Try your five against a CPU side near your level. Friendlies don’t count for the league.',
+      more: 'You draft, pick tactics and make three calls to send your team onto an objective while it plays out. Your players’ stats from it go on their profiles.',
       go: 'Play vs CPU', act: () => { setView('match'); $('playCpu').click(); } };
     case 'league': {
       // Three short pages: this week, the weekly ladder, money and staying active.
       const v = state.tutLeague, rounds = v?.league ? new Set(v.league.fixtures.map(f => f.round)).size : 0;
       const page = state.tutPage || 0;
       const pages = [
-        { title: 'Your first week: the Starter League', text: v?.starter
-          ? `You and 7 CPU clubs, ${rounds} round${rounds === 1 ? '' : 's'}${rounds < 7 ? ' (shortened because you joined mid-week)' : ''}. The server plays each one at its kickoff with your starting five, game plan and draft plan, so you just check in for the results and replays. No playoffs or relegation here.`
-          : 'You join the weekly ladder at the next draw (Sunday 23:00). Until then, set up your team and play friendlies.' },
-        { title: 'Then the weekly ladder', text: `${v?.starter ? `On ${when(v.nextDrawAt)}` : 'Every Sunday night'} you’re drawn into an 8-club league in the bottom tier. 7 rounds Monday to Thursday at 12:00 and 20:00, top 4 play the weekend playoffs, the champion goes up a tier and 7th and 8th go down. Four weeks make a Season.` },
-        { title: 'Coins and staying sharp', text: 'You earn coins for every win, a payout by final place and tier income each week, and pay a quarter of your Season wages. Lineups, game plan and draft plan lock 10 minutes before each kickoff. Don’t open the app for 14 days and your club drops out of the ladder.' },
+        { title: 'Your first week', text: v?.starter
+          ? `A Starter League: you and 7 CPU clubs, ${rounds} round${rounds === 1 ? '' : 's'}. The server plays them with your five, game plan and draft plan. Just check in for results.`
+          : 'You join the weekly ladder at the next draw (Sunday 23:00). Until then, set up your team and play friendlies.',
+          more: v?.starter ? `${rounds < 7 ? 'It’s shorter than a full week because you joined mid-week. ' : ''}No playoffs or relegation here, and every match has a replay.` : '' },
+        { title: 'Then the weekly ladder', text: `${v?.starter ? `From ${when(v.nextDrawAt)}` : 'Every Sunday night'}: an 8-club league in the bottom tier. Win it to go up a tier.`,
+          more: '7 rounds Monday to Thursday at 12:00 and 20:00. The top 4 play the weekend playoffs, the champion goes up and 7th and 8th go down. Four weeks make a Season.' },
+        { title: 'Coins and staying sharp', text: 'Win to earn coins. Lineups and plans lock 10 minutes before each kickoff.',
+          more: 'You earn coins for every win, a payout by final place and tier income each week, and pay a quarter of your Season wages. Don’t open the app for 14 days and your club drops out of the ladder.' },
       ];
       const last = page >= pages.length - 1;
-      return { ...pages[page], pager: `${page + 1}/${pages.length}`, go: last ? 'Got it, let’s play' : 'Next', act: () => {
-        setView('league');
-        if (last) { state.tutPage = 0; tutorialUpdate({ seen: 'league' }); } else { state.tutPage = page + 1; renderCoach(); } } };
+      return { ...pages[page], page, pages: pages.length, go: last ? 'Let’s play' : 'Next',
+        back: page > 0 ? () => { state.tutPage = page - 1; renderCoach(); } : null,
+        act: () => {
+          if (state.view !== 'league') setView('league');
+          if (last) { state.tutPage = 0; tutorialUpdate({ seen: 'league' }); } else { state.tutPage = page + 1; renderCoach(); } } };
     }
   }
 }
+// Keeps the page's bottom padding equal to the card, so the last card on a tab can always scroll above it.
+const coachSize = new ResizeObserver(() => { const el = $('coach'); document.querySelector('.app').style.setProperty('--coach-h', (el.hidden ? 0 : el.offsetHeight + 80) + 'px'); });
 function renderCoach() {
   const el = $('coach'), t = state.tut, inArena = !$('arena').hidden;
   const show = !!(state.club && t && !t.done && t.current && !inArena);
   el.hidden = !show; document.querySelector('.app').classList.toggle('coached', show && !localStorage.getItem('omm.coachMin'));
-  if (!show) return;
+  if (!show) { state.coachKey = null; return; }
+  coachSize.observe(el);
   const i = t.steps.findIndex(s => s.key === t.current), step = t.steps[i], copy = tutorialCopy(t.current);
   if (localStorage.getItem('omm.coachMin')) {
-    el.className = 'coach min'; el.innerHTML = `Tutorial · ${i + 1}/${t.steps.length}`;
+    el.className = 'coach min'; el.innerHTML = `Tutorial · ${i + 1}/${t.steps.length}`; el.setAttribute('role', 'button');
     el.onclick = () => { localStorage.removeItem('omm.coachMin'); renderCoach(); }; return;
   }
-  el.className = 'coach'; el.onclick = null;
-  el.innerHTML = `<div class="row spread"><span class="sub">Step ${i + 1} of ${t.steps.length}</span><button class="link" id="coachMin">Hide</button></div>
-    <div class="steps">${t.steps.map((s, k) => `<i class="${s.done ? 'done' : k === i ? 'now' : ''}"></i>`).join('')}</div>
-    <h4>${esc(copy.title)}${copy.pager ? ` <span class="sub">· ${copy.pager}</span>` : ''}</h4><p>${esc(copy.text)}</p>
-    <div class="acts"><button class="primary" id="coachGo">${esc(copy.go)}</button>
-      ${step.skippable && step.key !== 'league' ? '<button id="coachSkip">Skip this step</button>' : ''}
-      <button class="link" id="coachOff" style="margin-left:auto">Skip tutorial</button></div>`;
-  $('coachGo').onclick = copy.act;
+  // Slide the text in when the step (or page) changes; a redraw of the same step stays still.
+  const key = `${t.current}:${copy.page ?? ''}`, changed = state.coachKey && state.coachKey !== key;
+  if (state.coachKey !== key) state.coachAsk = false;
+  state.coachKey = key;
+  const dots = copy.pages ? `<span class="dots">${Array.from({ length: copy.pages }, (_, k) => k === copy.page ? '<b>●</b>' : '●').join('')}</span>` : '';
+  const acts = state.coachAsk
+    ? `<p class="ask">End the tutorial? Everything is still on the tabs.</p>
+       <div class="acts"><button class="primary" id="coachOffYes">End tutorial</button><button id="coachOffNo">Keep going</button></div>`
+    : `<div class="acts"><button class="primary" id="coachGo">${esc(copy.go)}</button>
+        ${copy.back ? '<button id="coachBack">Back</button>' : ''}
+        ${step.skippable && step.key !== 'league' ? '<button class="link" id="coachSkip">Skip step</button>' : ''}
+        <button class="link" id="coachOff" style="margin-left:auto">End tutorial</button></div>`;
+  const html = `<div class="coach-top"><div class="steps" aria-hidden="true">${t.steps.map((s, k) => `<i class="${s.done ? 'done' : k === i ? 'now' : ''}"></i>`).join('')}</div>
+      <span class="coach-count">Step ${i + 1} of ${t.steps.length}</span><button class="coach-x" id="coachMin" aria-label="Hide the tutorial">⌄</button></div>
+    <div class="coach-body${changed ? ' swap' : ''}"><h4>${esc(copy.title)}${dots}</h4><p>${esc(copy.text)}</p>${copy.extra || ''}
+      ${copy.more && !state.coachAsk ? `<details><summary>Why?</summary>${esc(copy.more)}</details>` : ''}</div>${acts}`;
+  // The club, League tab and tutorial all redraw the card as they load. Leave it alone when nothing changed, so a tap
+  // in progress isn't lost and an open "Why?" stays open. The buttons read the step afresh when tapped.
+  if (el.className === 'coach' && el.dataset.html === html) return;
+  el.className = 'coach'; el.onclick = null; el.removeAttribute('role');
+  el.innerHTML = html; el.dataset.html = html;
+  // stopPropagation: the card itself becomes the pill's "show again" button during this same click.
+  $('coachMin').onclick = e => { e.stopPropagation(); localStorage.setItem('omm.coachMin', '1'); renderCoach(); };
+  if (state.coachAsk) {
+    $('coachOffYes').onclick = () => { state.coachAsk = false; tutorialUpdate({ done: true }); };
+    $('coachOffNo').onclick = () => { state.coachAsk = false; renderCoach(); };
+    return;
+  }
+  const now = () => tutorialCopy(state.tut.current);
+  $('coachGo').onclick = async () => { const b = $('coachGo'); b.disabled = true; try { await now().act(); } finally { if (b.isConnected) b.disabled = false; } };
+  $('coachBack') && ($('coachBack').onclick = () => now().back?.());
   $('coachSkip') && ($('coachSkip').onclick = () => tutorialUpdate({ seen: step.key }));
-  $('coachMin').onclick = () => { localStorage.setItem('omm.coachMin', '1'); renderCoach(); };
-  $('coachOff').onclick = () => { if (confirm('Skip the tutorial? You can still do everything from the tabs.')) tutorialUpdate({ done: true }); };
+  $('coachOff').onclick = () => { state.coachAsk = true; renderCoach(); };
 }
 
 // ---------- boot ----------
@@ -1106,6 +1443,7 @@ setView(['team', 'fa', 'league', 'match'].includes(localStorage.getItem('omm.vie
 (async () => {
   try {
     state.rules = await api('/rules');
+    api('/dev/clock').then(d => { state.clockSkew = new Date(d.now) - Date.now(); renderHero(); renderNextLeague(); }).catch(() => {});
     await loadClubs();
     await Promise.all([loadChampions(), reload()]);
   } catch (e) { toast('Could not reach the API: ' + e.message, 'bad'); }
